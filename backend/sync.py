@@ -6,8 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.sqlite import insert as sqlite_upsert
 from pydantic import ValidationError
 
-from backend.database.schemas import KideResponseModel
-from backend.database.database import EventModel
+from backend.schemas import KideResponseModel
+from backend.database import EventModel
 
 KIDE_LIST_URL = "https://api.kide.app/api/products"
 HEADERS = {
@@ -40,7 +40,7 @@ async def fetch_product_detail(client: httpx.AsyncClient, product_id: str, semap
     async with semaphore:
         url = f"{KIDE_LIST_URL}/{product_id}"
         response = await client.get(url)
-        
+        logger.info(f"Fetching details for product {product_id}")
         if response.status_code != 200:
             logger.error(f"Failed to fetch details for product {product_id}: {response.status_code}")
             return None
