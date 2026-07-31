@@ -1,0 +1,31 @@
+export interface KideEvent {
+  id: string;
+  name: string;
+  description: string | null;
+  companyName: string | null;    
+  mediaFilename: string | null;  
+  link: string | null;
+  
+  // Location
+  place: string | null;
+  streetAddress: string | null;
+  city: string | null;
+  latitude: number;
+  longitude: number;
+  
+  // Timing
+  dateActualFrom: string;        
+  dateActualUntil: string;
+  
+  // Pricing
+  minPriceEur: number;           
+  maxPriceEur: number;
+}
+
+// Bounding box interface
+export interface MapBoundingBox {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+}

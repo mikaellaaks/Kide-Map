@@ -16,9 +16,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.get("/")
 async def root():
     return {"message": "Welcome to the Kide Events API!"}
+
 
 @app.get("/events")
 async def get_events(db: AsyncSession = Depends(get_db_session)):
@@ -32,6 +34,7 @@ async def get_events(db: AsyncSession = Depends(get_db_session)):
     events = result.scalars().all()
     return events
 
+
 @app.get("/events/{event_id}")
 async def get_event(event_id: str, db: AsyncSession = Depends(get_db_session)):
     """Fetch a single event by its ID."""
@@ -40,3 +43,30 @@ async def get_event(event_id: str, db: AsyncSession = Depends(get_db_session)):
     if event is None:
         return {"error": "Event not found"}
     return event
+
+
+@app.get("/events/{city}")
+async def get_events_by_city(city: str, db: AsyncSession = Depends(get_db_session)):
+    """Fetch all events for a specific city."""
+    result = await db.execute(select(EventModel).where(EventModel.city == city))
+    events = result.scalars().all()
+    return events
+
+
+@app.get("/events/bounding-box")
+async def get_events_by_bounding_box(
+    min_lat: float,
+    max_lat: float,
+    min_lon: float,
+    max_lon: float,
+    db: AsyncSession = Depends(get_db_session)
+):
+    """Fetch events within a specified bounding box."""
+    result = await db.execute(
+        select(EventModel).where(
+            EventModel.latitude.between(min_lat, max_lat),
+            EventModel.longitude.between(min_lon, max_lon)
+        )
+    )
+    events = result.scalars().all()
+    return events
