@@ -6,8 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.sqlite import insert as sqlite_upsert
 from pydantic import ValidationError
 
-from backend.schemas import KideResponseModel
-from backend.database import EventModel
+from schemas import KideResponseModel
+from database import EventModel
 
 KIDE_LIST_URL = "https://api.kide.app/api/products"
 HEADERS = {

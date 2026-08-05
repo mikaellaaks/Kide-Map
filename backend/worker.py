@@ -1,8 +1,8 @@
 import logging
 import asyncio
 
-from backend.database import AsyncSessionLocal, init_db
-from backend.sync import sync_kide_events
+from database import AsyncSessionLocal, init_db
+from sync import sync_kide_events
 
 logger = logging.getLogger(__name__)
 SYNC_INTERVAL_SECONDS = 20
