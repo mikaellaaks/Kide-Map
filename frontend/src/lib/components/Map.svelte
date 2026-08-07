@@ -1,78 +1,66 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
-	import type L from 'leaflet';
-	import { mapState } from '$lib/state.svelte';
-	import { fetchEventsByBoundingBox } from '$lib/api';
+    import type L from 'leaflet';
+    import { fetchEventsInView } from '$lib/api';
 
-	let mapContainer: HTMLDivElement;
-	let map: L.Map | undefined;
-	let markersLayer: L.LayerGroup | undefined;
+    const BASE_COORDS: [number, number] = [64.9141, 26.0148];
+    const BASE_ZOOM = 5;
+    let mapContainer: HTMLDivElement;
 
-	onMount(async () => {
-		const Leaflet = (await import('leaflet')).default;
+    $effect(() => {
+        let map: L.Map | undefined;
 
-		map = Leaflet.map(mapContainer).setView([51.505, -0.09], 13);
+        import('leaflet').then(async (module) => {
+            const LLib = module.default;
+            map = LLib.map(mapContainer).setView(BASE_COORDS, BASE_ZOOM);
 
-		Leaflet.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-			attribution:
-				'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-		}).addTo(map);
+            LLib.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
 
-		markersLayer = Leaflet.layerGroup().addTo(map);
+            const markersLayer = LLib.layerGroup().addTo(map);
 
-		await updateMarkers();
+            const updateMarkers = async () => {
+                if (!map) return;
+                
+                const fetchedEvents = await fetchEventsInView(map);
+                console.log('Fetched events:', fetchedEvents.length); // Log the fetched events for debugging
+                // Clear existing markers after the fetch completes to avoid a blank map during loading
+                markersLayer.clearLayers();
 
-		map.on('moveend', async () => {
-			await updateMarkers();
-		});
-	});
+                for (const event of fetchedEvents) {
+                    LLib.marker([event.latitude, event.longitude])
+                        .bindPopup(`<b>${event.name}</b>`)
+                        .addTo(markersLayer);
+                }
+            };
 
-	async function updateMarkers() {
-		if (!map || !markersLayer) return;
+            // 1. Initial fetch on load
+            await updateMarkers();
 
-		const bounds = map.getBounds();
-		const events = await fetchEventsByBoundingBox({
-			minLat: bounds.getSouthWest().lat,
-			minLng: bounds.getSouthWest().lng,
-			maxLat: bounds.getNorthEast().lat,
-			maxLng: bounds.getNorthEast().lng
-		});
+            // 2. Fetch whenever the map stops moving or zooming
+            map.on('moveend', updateMarkers);
+        });
 
-		mapState.setEvents(events);
-	}
-
-	$effect(() => {
-		const eventsToDraw = mapState.events;
-		drawMarkers(eventsToDraw);
-	});
-
-	async function drawMarkers(events: typeof mapState.events) {
-		if (!map || !markersLayer) return;
-
-		markersLayer.clearLayers();
-
-		const Leaflet = (await import('leaflet')).default;
-
-		events.forEach((event) => {
-			const marker = Leaflet.marker([event.latitude, event.longitude]);
-			marker.bindPopup(`<b>${event.name}</b>`);
-
-			if (markersLayer) {
-				markersLayer.addLayer(marker);
-			}
-		});
-	}
-
-	onDestroy(() => {
-		map?.remove();
-	});
+        return () => {
+            map?.remove();
+        };
+    });
 </script>
 
-<div bind:this={mapContainer} class="map"></div>
+<section class="map-container">
+    <div bind:this={mapContainer} class="leaflet-map"></div>
+</section>
 
 <style>
-	.map {
-		width: 100%;
-		height: 100%;
-	}
+    .map-container {
+        flex-grow: 1;
+        position: relative;
+        height: 100%;
+    }
+
+    .leaflet-map {
+        height: 100%;
+        width: 100%;
+        z-index: 1;
+    }
 </style>

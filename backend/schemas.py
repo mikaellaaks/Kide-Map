@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic.alias_generators import to_camel
 
 class Company(BaseModel):
     id: str
@@ -124,3 +125,27 @@ class KideResponseModel(BaseModel):
     product: Product
     variants: Optional[List[Variant]] = Field(default_factory=list)  # Defaults to empty list if missing
     categories: Optional[List[Category]] = Field(default_factory=list)
+
+
+class EventResponse(BaseModel):
+    model_config = ConfigDict(
+        alias_generator=to_camel, 
+        populate_by_name=True, 
+        from_attributes=True
+    )
+
+    id: str
+    name: str
+    description: Optional[str] = None
+    company_name: Optional[str] = None
+    media_filename: Optional[str] = None
+    link: Optional[str] = None
+    place: Optional[str] = None
+    street_address: Optional[str] = None
+    city: Optional[str] = None
+    latitude: float
+    longitude: float
+    date_actual_from: datetime
+    date_actual_until: datetime
+    min_price_eur: int
+    max_price_eur: int
