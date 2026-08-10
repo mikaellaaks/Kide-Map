@@ -1,9 +1,17 @@
 <script lang="ts">
     import Card from '$lib/components/Card.svelte';
+    import type { KideEvent } from '$lib/types';
+
+    let { events }: { events: KideEvent[] } = $props();
 </script>
 
 <aside class="sidebar">
-    <Card />
+    <p>Events listed: {events.length}</p>
+    {#each events as event (event.id)}
+        <Card {event} />
+    {:else}
+        <p>No events found in the current map view.</p>
+    {/each}
 </aside>
 
 <style>

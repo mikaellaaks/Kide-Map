@@ -22,6 +22,8 @@ class Base(DeclarativeBase):
 class EventModel(Base):
     __tablename__ = "events"
 
+    #TODO: Add the boolean values for is_on_sale and is_sold_out for easier filtering.
+
     id = Column(String, primary_key=True, index=True)
     name = Column(String, nullable=False)
     description = Column(String, nullable=True)

@@ -19,6 +19,19 @@ class Product(BaseModel):
     name: str
     description: Optional[str] = None
     media_filename: Optional[str] = Field(None, alias='mediaFilename')
+
+    @field_validator('media_filename', mode='before')
+    @classmethod
+    def parse_media_filename(cls, value: Optional[str]) -> Optional[str]:
+        if not value:
+            return None
+
+        # Return as-is if already a full URL
+        if value.startswith(('http://', 'https://')):
+            return value
+
+        base_url = "https://portalvhdsp62n0yt356llm.blob.core.windows.net/bailataan-mediaitems/"
+        return f"{base_url}{value.lstrip('/')}"
     
     date_actual_from: datetime = Field(..., alias='dateActualFrom')
     date_actual_until: datetime = Field(..., alias='dateActualUntil')

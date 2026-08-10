@@ -1,15 +1,33 @@
 <script lang="ts">
     import type L from 'leaflet';
-    import { fetchEventsInView } from '$lib/api';
+    import { fetchEventsInView, fetchAllEvents } from '$lib/api';
+
+    let { onEventsChange }: { onEventsChange: (events: any[]) => void } = $props();
 
     const BASE_COORDS: [number, number] = [64.9141, 26.0148];
     const BASE_ZOOM = 5;
     let mapContainer: HTMLDivElement;
 
+    // Sort events first by date and then alphabetically by name
+    const sortEvents = (events: any[]): any[] => {
+        return events.sort((a, b) => {
+            const dateA = new Date(a.dateActualFrom);
+            const dateB = new Date(b.dateActualFrom);
+
+            if (dateA < dateB) return -1;
+            if (dateA > dateB) return 1;
+
+            // If dates are equal, sort alphabetically by name
+            return a.name.localeCompare(b.name);
+        });
+    };
+
     $effect(() => {
         let map: L.Map | undefined;
 
         import('leaflet').then(async (module) => {
+
+            // Setup Leaflet map
             const LLib = module.default;
             map = LLib.map(mapContainer).setView(BASE_COORDS, BASE_ZOOM);
 
@@ -19,26 +37,27 @@
 
             const markersLayer = LLib.layerGroup().addTo(map);
 
-            const updateMarkers = async () => {
+            // Setup the markers for the map
+            const fetchedEvents = await fetchAllEvents();
+
+            for (const event of fetchedEvents) {
+                LLib.marker([event.latitude, event.longitude])
+                    .bindPopup(`<b>${event.name}</b>`)
+                    .addTo(markersLayer);
+            }
+
+            sortEvents(fetchedEvents);
+            onEventsChange(fetchedEvents);
+
+            // Update events in sidebar when map is moved
+            map.on('moveend', async () => {
                 if (!map) return;
-                
-                const fetchedEvents = await fetchEventsInView(map);
-                console.log('Fetched events:', fetchedEvents.length); // Log the fetched events for debugging
-                // Clear existing markers after the fetch completes to avoid a blank map during loading
-                markersLayer.clearLayers();
+                const eventsInView = await fetchEventsInView(map);
 
-                for (const event of fetchedEvents) {
-                    LLib.marker([event.latitude, event.longitude])
-                        .bindPopup(`<b>${event.name}</b>`)
-                        .addTo(markersLayer);
-                }
-            };
+                sortEvents(eventsInView);
+                onEventsChange(eventsInView);   
+            });
 
-            // 1. Initial fetch on load
-            await updateMarkers();
-
-            // 2. Fetch whenever the map stops moving or zooming
-            map.on('moveend', updateMarkers);
         });
 
         return () => {
