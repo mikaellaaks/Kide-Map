@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Float, Integer, DateTime, Index
+from sqlalchemy import Column, String, Float, Integer, DateTime, Index, Boolean
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from pathlib import Path
@@ -22,8 +22,6 @@ class Base(DeclarativeBase):
 class EventModel(Base):
     __tablename__ = "events"
 
-    #TODO: Add the boolean values for is_on_sale and is_sold_out for easier filtering.
-
     id = Column(String, primary_key=True, index=True)
     name = Column(String, nullable=False)
     description = Column(String, nullable=True)
@@ -46,12 +44,19 @@ class EventModel(Base):
     min_price_eur = Column(Integer, default=0)
     max_price_eur = Column(Integer, default=0)
 
+    # Sales Status
+    sales_started = Column(Boolean, default=False)
+    sales_ended = Column(Boolean, default=False)
+    sales_ongoing = Column(Boolean, default=False)
+    sales_paused = Column(Boolean, default=False)
+
     # Composite Index for Bounding-Box Map Queries
     __table_args__ = (
         Index("idx_coordinates", "latitude", "longitude"),
     )
 
 async def init_db():
+    """Initializes the database by creating all tables defined in the models."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 

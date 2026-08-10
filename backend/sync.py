@@ -67,7 +67,6 @@ async def upsert_event(db: AsyncSession, data: KideResponseModel) -> bool:
     """Upserts a single event into the database based on the validated KideResponseModel data."""
     prod, comp = data.product, data.company
 
-
     values = {
         "id": prod.id,
         "name": prod.name,
@@ -84,16 +83,19 @@ async def upsert_event(db: AsyncSession, data: KideResponseModel) -> bool:
         "date_actual_until": prod.date_actual_until,
         "min_price_eur": prod.min_price,
         "max_price_eur": prod.max_price,
+        "sales_started": prod.sales_started,
+        "sales_ended": prod.sales_ended,
+        "sales_ongoing": prod.sales_ongoing,
+        "sales_paused": prod.sales_paused,
     }
+    
+    insert_stmt = sqlite_upsert(EventModel).values(**values)
 
-    stmt = sqlite_upsert(EventModel).values(**values).on_conflict_do_update(
+    # Automatically update all non-primary key fields on conflict
+    stmt = insert_stmt.on_conflict_do_update(
         index_elements=['id'],
         set_={
-            "name": prod.name,
-            "date_actual_from": prod.date_actual_from,
-            "date_actual_until": prod.date_actual_until,
-            "min_price_eur": prod.min_price,
-            "max_price_eur": prod.max_price,
+            col.name: insert_stmt.excluded[col.name] for col in EventModel.__table__.columns if not col.primary_key
         }
     )
 
