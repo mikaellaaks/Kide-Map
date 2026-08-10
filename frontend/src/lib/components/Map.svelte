@@ -1,63 +1,66 @@
 <script lang="ts">
-    import type L from 'leaflet';
+    import type { Map, Marker, MarkerClusterGroup } from 'leaflet';
+    import type {} from 'leaflet.markercluster';
     import { fetchEventsInView, fetchAllEvents } from '$lib/api';
 
     let { onEventsChange }: { onEventsChange: (events: any[]) => void } = $props();
 
-    const BASE_COORDS: [number, number] = [64.9141, 26.0148];
-    const BASE_ZOOM = 5;
+    const BASE_COORDS: [number, number] = [65.5, 27.5];
+    const BASE_ZOOM = 6;
     let mapContainer: HTMLDivElement;
 
-    // Sort events first by date and then alphabetically by name
     const sortEvents = (events: any[]): any[] => {
-        return events.sort((a, b) => {
-            const dateA = new Date(a.dateActualFrom);
-            const dateB = new Date(b.dateActualFrom);
+        return [...events].sort((a, b) => {
+            const dateA = new Date(a.dateActualFrom).getTime();
+            const dateB = new Date(b.dateActualFrom).getTime();
 
-            if (dateA < dateB) return -1;
-            if (dateA > dateB) return 1;
+            if (dateA !== dateB) return dateA - dateB;
 
-            // If dates are equal, sort alphabetically by name
             return a.name.localeCompare(b.name);
         });
     };
 
     $effect(() => {
-        let map: L.Map | undefined;
+        let map: Map;
+        let clusterGroup: MarkerClusterGroup | undefined;
 
-        import('leaflet').then(async (module) => {
+        if (typeof window === 'undefined' || !(window as any).L) return;
+        const L = (window as any).L;
 
-            // Setup Leaflet map
-            const LLib = module.default;
-            map = LLib.map(mapContainer).setView(BASE_COORDS, BASE_ZOOM);
+        // 1. Map instance typed as L.Map
+        map = L.map(mapContainer).setView(BASE_COORDS, BASE_ZOOM);
+        map.setMinZoom(BASE_ZOOM);
 
-            LLib.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; OpenStreetMap contributors'
-            }).addTo(map);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
 
-            const markersLayer = LLib.layerGroup().addTo(map);
+        // 2. Cluster group instance typed as L.MarkerClusterGroup
+        clusterGroup = L.markerClusterGroup();
 
-            // Setup the markers for the map
-            const fetchedEvents = await fetchAllEvents();
-
+        // 3. Fetch and populate markers
+        fetchAllEvents().then((fetchedEvents) => {
             for (const event of fetchedEvents) {
-                LLib.marker([event.latitude, event.longitude])
-                    .bindPopup(`<b>${event.name}</b>`)
-                    .addTo(markersLayer);
+                const marker: Marker = L.marker([event.latitude, event.longitude])
+                    .bindPopup(`<b>${event.name}</b>`);
+                
+                clusterGroup?.addLayer(marker);
             }
 
-            sortEvents(fetchedEvents);
-            onEventsChange(fetchedEvents);
+            if (map && clusterGroup) {
+                map.addLayer(clusterGroup);
+            }
 
-            // Update events in sidebar when map is moved
-            map.on('moveend', async () => {
-                if (!map) return;
-                const eventsInView = await fetchEventsInView(map);
+            const sorted = sortEvents(fetchedEvents);
+            onEventsChange(sorted);
+        });
 
-                sortEvents(eventsInView);
-                onEventsChange(eventsInView);   
-            });
-
+        // 4. Handle moveend event
+        map.on('moveend', async () => {
+            if (!map) return;
+            const eventsInView = await fetchEventsInView(map);
+            const sortedInView = sortEvents(eventsInView);
+            onEventsChange(sortedInView);   
         });
 
         return () => {

@@ -24,7 +24,16 @@
   <div class="card-body">
     <div class="card-info">
       <time datetime={event.dateActualFrom}>
-        {formatDate(event.dateActualFrom)} {formatTime(event.dateActualFrom)}
+
+        {#if formatDate(event.dateActualFrom) === formatDate(event.dateActualUntil)}
+          {formatDate(event.dateActualFrom)}
+        {:else}
+          {formatDate(event.dateActualFrom)} - {formatDate(event.dateActualUntil)}
+        {/if}
+
+      </time>
+      <time datetime={event.dateActualFrom}>
+        Klo {formatTime(event.dateActualFrom)} - {formatTime(event.dateActualUntil)}
       </time>
       <address class="location">{event.city}</address>
       
@@ -133,8 +142,7 @@
 
   .card-media {
     margin: 0;
-    width: 130px;
-    aspect-ratio: 4 / 3;
+    width: 350px;
     flex-shrink: 0;
     border-radius: 6px;
     overflow: hidden;
