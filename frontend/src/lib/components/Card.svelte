@@ -27,11 +27,10 @@
         {formatDate(event.dateActualFrom)} {formatTime(event.dateActualFrom)}
       </time>
       <address class="location">{event.city}</address>
+      {#if event.salesPaused === false && event.salesOngoing === true}
+        <span class="price">Myynti keskeytetty</span>
+      
 
-      {#if event.maxPriceEur === event.minPriceEur}
-        <span class="price">{event.minPriceEur / 100} €</span>
-      {:else}
-        <span class="price">{event.minPriceEur / 100} € - {event.maxPriceEur / 100} €</span>
         
       {/if}
     </div>

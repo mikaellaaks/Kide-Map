@@ -20,6 +20,12 @@ export interface KideEvent {
     // Pricing
     minPriceEur: number;
     maxPriceEur: number;
+
+    // Sales status
+    salesStarted: boolean;
+    salesEnded: boolean;
+    salesOngoing: boolean;
+    salesPaused: boolean;
 }
 
 // Bounding box interface
