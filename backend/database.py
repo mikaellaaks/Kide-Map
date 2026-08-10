@@ -39,6 +39,8 @@ class EventModel(Base):
     # Timing
     date_actual_from = Column(DateTime(timezone=True), nullable=False, index=True)
     date_actual_until = Column(DateTime(timezone=True), nullable=False)
+    date_sales_from = Column(DateTime(timezone=True), nullable=True)
+    date_sales_until = Column(DateTime(timezone=True), nullable=True)
     
     # Pricing (Extracted in cents/EUR)
     min_price_eur = Column(Integer, default=0)
@@ -49,6 +51,11 @@ class EventModel(Base):
     sales_ended = Column(Boolean, default=False)
     sales_ongoing = Column(Boolean, default=False)
     sales_paused = Column(Boolean, default=False)
+
+    # Ticket status
+    has_free_inventory_items = Column(Boolean, default=False)
+    has_inventory_items = Column(Boolean, default=False)
+    availability = Column(Integer, default=0)
 
     # Composite Index for Bounding-Box Map Queries
     __table_args__ = (

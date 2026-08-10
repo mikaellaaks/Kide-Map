@@ -81,14 +81,19 @@ async def upsert_event(db: AsyncSession, data: KideResponseModel) -> bool:
         "longitude": prod.longitude,
         "date_actual_from": prod.date_actual_from,
         "date_actual_until": prod.date_actual_until,
+        "date_sales_from": prod.date_sales_from,
+        "date_sales_until": prod.date_sales_until,
         "min_price_eur": prod.min_price,
         "max_price_eur": prod.max_price,
         "sales_started": prod.sales_started,
         "sales_ended": prod.sales_ended,
         "sales_ongoing": prod.sales_ongoing,
         "sales_paused": prod.sales_paused,
+        "has_free_inventory_items": prod.has_free_inventory_items,
+        "has_inventory_items": prod.has_inventory_items,
+        "availability": prod.availability
     }
-    
+
     insert_stmt = sqlite_upsert(EventModel).values(**values)
 
     # Automatically update all non-primary key fields on conflict
