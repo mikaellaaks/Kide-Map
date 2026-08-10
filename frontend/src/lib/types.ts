@@ -16,6 +16,8 @@ export interface KideEvent {
     // Timing
     dateActualFrom: string;
     dateActualUntil: string;
+    dateSalesFrom: string | null;
+    dateSalesUntil: string | null;
 
     // Pricing
     minPriceEur: number;
@@ -26,6 +28,11 @@ export interface KideEvent {
     salesEnded: boolean;
     salesOngoing: boolean;
     salesPaused: boolean;
+
+    // Ticket status
+    hasFreeInventoryItems: boolean;
+    hasInventoryItems: boolean;
+    availability: number;
 }
 
 // Bounding box interface

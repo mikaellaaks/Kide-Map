@@ -27,12 +27,25 @@
         {formatDate(event.dateActualFrom)} {formatTime(event.dateActualFrom)}
       </time>
       <address class="location">{event.city}</address>
-      {#if event.salesPaused === false && event.salesOngoing === true}
-        <span class="price">Myynti keskeytetty</span>
       
-
-        
+      {#if !event.hasInventoryItems}
+        <span class="price">Vapaa pääsy</span>
+      {:else if event.hasFreeInventoryItems}
+        <span class="price">Ilmaislippuja</span>
+      {:else if event.availability <= 0 && event.salesOngoing && !event.salesEnded && !event.salesPaused}
+        <span class="price">Loppuunmyyty</span>
+      {:else if !event.salesStarted && event.dateSalesFrom}
+        <span class="price">Myynti alkaa {formatDate(event.dateSalesFrom)} klo {formatTime(event.dateSalesFrom)}</span>
+      {:else if event.salesPaused}
+        <span class="price">Myynti keskeytetty</span>
+      {:else if event.salesEnded}
+        <span class="price">Myynti päättynyt</span>
+      {:else if event.minPriceEur === event.maxPriceEur}
+        <span class="price">{(event.minPriceEur / 100).toFixed(2)} €</span>
+      {:else}
+        <span class="price">{(event.minPriceEur / 100).toFixed(2)} € - {(event.maxPriceEur / 100).toFixed(2)} €</span>
       {/if}
+  
     </div>
     <figure class="card-media">
         {#if event.mediaFilename}
