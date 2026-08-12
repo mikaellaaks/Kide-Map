@@ -3,6 +3,15 @@
 :root {
 	--font-heading: 'Fredoka', sans-serif;
 	--font-body: 'Plus Jakarta Sans', sans-serif;
+
+	--ink: #1B2A41;
+	--paper: #f5f1e1;
+	--white: #FFFFFF;
+	--red: #f54e3f;
+	--teal: #1F6F64;
+	--gold: #E4A72A;
+	--moss: #4B6B39;
+	--light-green: #a8d693;
 }
 
 body {
@@ -12,9 +21,11 @@ body {
 	width: 100vw;
 	height: 100vh;
 	overflow: hidden;
+	background-color: var(--paper);
 }
 
 h1, h2, h3, h4 {
 	font-family: var(--font-heading);
 	font-weight: 600;
 }
+

@@ -9,10 +9,12 @@
 </script>
 
 <div class="app-layout">
-	<Header />
 	<main class="content-area">
-		<Sidebar {events} />
-		<Map onEventsChange={(fetchedEvents) => { events = fetchedEvents; }}/>
+		<Sidebar {events}/>
+		<div class="map-container">
+			<Map onEventsChange={(fetchedEvents) => { events = fetchedEvents; }}/>
+		</div>
+		
 	</main>
 </div>
 
@@ -29,4 +31,10 @@
 		flex-grow: 1;
 		overflow: hidden;
 	}
+
+	.map-container {
+		flex-grow: 1;
+		margin: 12px;
+	}
+
 </style>

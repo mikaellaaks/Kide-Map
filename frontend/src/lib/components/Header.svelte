@@ -9,8 +9,7 @@
     display: flex;
     align-items: center;
     padding: 0 1rem;
-    background-color: #ffffff;
-    border-bottom: 1px solid #e5e7eb;
+    background-color: var(--primary);
   }
 
   .search-bar {

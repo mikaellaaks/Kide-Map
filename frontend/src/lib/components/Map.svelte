@@ -8,6 +8,7 @@
     const BASE_COORDS: [number, number] = [65.5, 27.5];
     const BASE_ZOOM = 6;
     let mapContainer: HTMLDivElement;
+    
 
     const sortEvents = (events: any[]): any[] => {
         return [...events].sort((a, b) => {
@@ -31,8 +32,9 @@
         map = L.map(mapContainer).setView(BASE_COORDS, BASE_ZOOM);
         map.setMinZoom(BASE_ZOOM);
 
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; OpenStreetMap contributors'
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+            className: 'leaflet-tile-layer'
         }).addTo(map);
 
         // 2. Cluster group instance typed as L.MarkerClusterGroup
@@ -84,5 +86,8 @@
         height: 100%;
         width: 100%;
         z-index: 1;
+        border-radius: 16px;
+        border: 1.5px solid var(--primary);
     }
+
 </style>
