@@ -38,6 +38,9 @@
       <figure class="card-media">
         <img src={event.mediaFilename} alt="" class="event-image" loading="lazy" />
       </figure>
+
+    {:else}
+      <figure class="card-media"></figure>
     {/if}
     
     <div class="card-info">
@@ -137,7 +140,6 @@
   .event-card:hover {
     transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-    border-color: var(--ink);
   }
 
   .card-header {
@@ -154,7 +156,7 @@
   }
 
   .event-card:hover .card-title {
-    color: #2563eb;
+    color: var(--red);
   }
 
   .card-body {
@@ -180,6 +182,11 @@
     line-height: 1.25;
   }
 
+  .meta-row.location {
+    align-items: flex-start;
+    min-height: calc(0.9rem * 1.25 * 2);
+  }
+
   .icon {
     width: 1rem;
     height: 1rem;
@@ -200,10 +207,6 @@
     margin-top: 0.5rem;
   }
 
-  .place {
-    text-wrap: pretty;
-  }
-
   .card-media {
     margin: 0;
     width: 220px;
@@ -218,4 +221,7 @@
     width: 100%;
     height: 100%;
   }
+
+  
+
 </style>

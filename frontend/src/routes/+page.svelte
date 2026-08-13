@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { KideEvent } from '$lib/types';
-	import Header from '$lib/components/Header.svelte';
 	import Map from '$lib/components/Map.svelte';
 	import Sidebar from '$lib/components/Sidebar.svelte';
 	import '../lib/app.css'

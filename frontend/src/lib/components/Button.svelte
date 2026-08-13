@@ -1,10 +1,10 @@
 <script lang="ts">
 
-    let { button_type, button_name }: { button_type: string, button_name: string } = $props();
+    let { buttonType, buttonName }: { buttonType: string, buttonName: string } = $props();
 
 </script>
 
-<button id={button_type}>{button_name}</button>
+<button id={buttonType}>{buttonName}</button>
 
 
 <style>
