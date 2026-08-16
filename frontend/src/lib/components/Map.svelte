@@ -1,18 +1,33 @@
 <script lang="ts">
-    import type { Map, Marker, MarkerClusterGroup } from 'leaflet';
+    import type { DivIcon, Map, Marker, MarkerClusterGroup } from 'leaflet';
     import type {} from 'leaflet.markercluster';
     import { fetchEventsInView, fetchAllEvents } from '$lib/api';
+    import type typeofLeaflet from 'leaflet';
+    import type { KideEvent } from '$lib/types';
 
-    let { onEventsChange }: { onEventsChange: (events: any[]) => void } = $props();
+    type LType = typeof import('leaflet');
+
+    let { onEventsChange }: { onEventsChange: (events: KideEvent[]) => void } = $props();
 
     const BASE_COORDS: [number, number] = [63.1, 27.5];
     const BASE_ZOOM = 7;
     const MIN_ZOOM = 6;
+
+    const ATTRIBUTION = '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+    const TILE_LAYER_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+    const ICON_SIZE = 16;
+    const MAX_CLUSTER_RADIUS = 80;
+    const CLUSTER_ZOOM_THRESHOLD = 12;
+    const CLUSTER_RADIUS = 20;
+
     let mapContainer: HTMLDivElement;
     
+    // Get the Leaflet library from the global window object if it exists
     const getLeaflet = () => typeof window !== 'undefined' ? (window as any).L : null;
 
-    const sortEvents = (events: any[]): any[] => {
+    // Sort events by date and name
+    const sortEvents = (events: KideEvent[]): KideEvent[] => {
         return [...events].sort((a, b) => {
             const dateA = new Date(a.dateActualFrom).getTime();
             const dateB = new Date(b.dateActualFrom).getTime();
@@ -23,40 +38,37 @@
         });
     };
 
-    const getCustomIcon = () => {
-        const L = getLeaflet();
-        if (!L) return null;
-
+    // Create a custom icon for event markers
+    const getCustomIcon = (L: LType) => {
         const eventIcon = L.divIcon({
             className: 'event-marker',
             html: '<div class="event-marker-dot"></div>',
-            iconSize: [16, 16],
-            iconAnchor: [8, 8],
+            iconSize: [ICON_SIZE, ICON_SIZE],
+            iconAnchor: [ICON_SIZE / 2, ICON_SIZE / 2],
         });
 
         return eventIcon;
     }
 
-    $effect(() => {
-        let map: Map;
-        let clusterGroup: MarkerClusterGroup | undefined;
+    // Initialize the Leaflet map with the specified base coordinates and zoom level
+    const initMap = (L: LType) => {
 
-        if (typeof window === 'undefined' || !(window as any).L) return;
-        const L = (window as any).L;
-
-        // 1. Map instance typed as L.Map
-        map = L.map(mapContainer).setView(BASE_COORDS, BASE_ZOOM);
+        const map: Map = L.map(mapContainer).setView(BASE_COORDS, BASE_ZOOM);
         map.setMinZoom(MIN_ZOOM);
 
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        L.tileLayer(TILE_LAYER_URL, {
+            attribution: ATTRIBUTION,
             className: 'leaflet-tile-layer'
         }).addTo(map);
 
-        // 2. Cluster group instance typed as L.MarkerClusterGroup
-        clusterGroup = L.markerClusterGroup({
+        return map;
+    };
+
+    // Create a cluster group with custom options and icon creation function
+    const createClusterGroup = (L: LType): MarkerClusterGroup => {
+        const clusterGroup: MarkerClusterGroup = L.markerClusterGroup({
             zoomToBoundsOnClick: false,
-            maxClusterRadius: (zoom: number) => zoom >= 12 ? 20 : 80,
+            maxClusterRadius: (zoom: number) => zoom >= CLUSTER_ZOOM_THRESHOLD ? CLUSTER_RADIUS : MAX_CLUSTER_RADIUS,
             iconCreateFunction: function (cluster: any) {
                 const count = cluster.getChildCount();
                 let bg = 'var(--gold)';
@@ -68,24 +80,62 @@
                 });
             }
         });
-        if (!(clusterGroup)) return;
-        
-        clusterGroup.on('clusterclick', (e: any) => {
-            map.fitBounds(e.layer.getBounds(), {
-                animate: true,
-                duration: 1,
-                easeLinearity: 0.05,
-                padding: [20, 20]
-            });
+
+        return clusterGroup;
+    };
+
+    // Create a marker for an event with a custom icon and bind a popup to it
+    const createMarker = (event: KideEvent, eventMarker: DivIcon, L: LType): Marker => {
+        const marker: Marker = L.marker([event.latitude, event.longitude], { icon: eventMarker })
+            .bindPopup(`<b>${event.name}</b>`);
+
+        return marker;
+    };
+
+
+    // Spiderfy the cluster to show individual markers if the zoom level is at maximum
+    // or if the cluster's markers share the same location bounding box (i.e., they are overlapping)
+    const handleClusterClick = (map: Map, e: any) => {
+        const bounds = e.layer.getBounds();
+        const isMaxZoom = map.getZoom() >= map.getMaxZoom();
+        const equalBounds = bounds.getNorthEast().equals(bounds.getSouthWest());
+
+        if (isMaxZoom || equalBounds) {
+            e.layer.spiderfy();
+            return;
+        }
+
+        map.flyToBounds(e.layer.getBounds(), {
+            animate: true,
+            duration: 0.5,
         });
+    };
+
+    // Fetch events in the current map view and update the parent component
+    const handleMoveEnd = async (map: Map) => {
+        const eventsInView = await fetchEventsInView(map);
+        const sortedInView = sortEvents(eventsInView);
+        onEventsChange(sortedInView);
+    };
+
+    $effect(() => {
+        
+        let L: typeof typeofLeaflet = getLeaflet();
+        if (!L) return;
+
+        let map: Map = initMap(L);
+        let clusterGroup: MarkerClusterGroup = createClusterGroup(L);
+
+        clusterGroup.on('clusterclick', (e: any) => handleClusterClick(map!, e));
 
         // 3. Fetch and populate markers
         fetchAllEvents().then((fetchedEvents) => {
+
+            const eventMarker = getCustomIcon(L);
+
             for (const event of fetchedEvents) {
-                const marker: Marker = L.marker([event.latitude, event.longitude], { icon: getCustomIcon() })
-                    .bindPopup(`<b>${event.name}</b>`);
-                
-                clusterGroup?.addLayer(marker);
+                const marker: Marker = createMarker(event, eventMarker, L);
+                clusterGroup.addLayer(marker);
             }
 
             if (map && clusterGroup) {
@@ -94,20 +144,23 @@
 
             const sorted = sortEvents(fetchedEvents);
             onEventsChange(sorted);
-        });
+        })
+        .catch((error) => {
+            console.error('Error fetching events:', error);
+    });
 
         // 4. Handle moveend event
         map.on('moveend', async () => {
-            if (!map) return;
-            const eventsInView = await fetchEventsInView(map);
-            const sortedInView = sortEvents(eventsInView);
-            onEventsChange(sortedInView);   
+            await handleMoveEnd(map!);
         });
         
         return () => {
             map?.remove();
         };
     });
+
+    
+
 </script>
 
 <section class="map-container">
