@@ -1,23 +1,15 @@
 <script lang="ts">
-	import type { KideEvent } from "$lib/types";
-
-    let {
-        searchTerm = $bindable(''),
-        selectedCity = $bindable(''),
-        events = $bindable([]),
-    }: {
-        searchTerm: string;
-        selectedCity: string;
-        events: KideEvent[];
-    } = $props();
-
+  import { mapState } from "$lib/state.svelte";
 
     // Extracts unique city names and filters out null/undefined before sorting
     let uniqueCities = $derived(
-        Array.from(
-            new Set(events.map((event) => event.city)
-            .filter((city): city is string => Boolean(city))))
-            .sort()
+      Array.from(
+        new Set(
+          mapState.events
+            .map((event) => event.city)
+            .filter((city): city is string => Boolean(city))
+        )
+      ).sort()
     );
 
 </script>
@@ -31,11 +23,11 @@
       type="text" 
       list="event-suggestions" 
       placeholder="Etsi tapahtumia..." 
-      bind:value={searchTerm} 
+      bind:value={mapState.searchTerm} 
     />
   </div>
 
-  <select bind:value={selectedCity} class="city-filter">
+  <select bind:value={mapState.selectedCity} class="city-filter">
     <option value="">Kaikki kaupungit</option>
     {#each uniqueCities as city}
       <option value={city}>{city}</option>

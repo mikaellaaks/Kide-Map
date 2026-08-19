@@ -2,27 +2,7 @@
   import Card from '$lib/components/Card.svelte';
   import Search from './Search.svelte';
   import Button from './Button.svelte';
-  import type { KideEvent } from '$lib/types';
-
-  let { events }: { events: KideEvent[] } = $props();
-
-  let searchTerm = $state('');
-  let selectedCity = $state('');
-
-  // Combined reactive filter logic
-  let filteredEvents = $derived(
-    events.filter((e) => {
-      const query = searchTerm.toLowerCase().trim();
-      const matchesSearch =
-        query === '' ||
-        e.name.toLowerCase().includes(query) ||
-        (e.place && e.place.toLowerCase().includes(query));
-
-      const matchesCity = selectedCity === '' || e.city === selectedCity;
-
-      return matchesSearch && matchesCity;
-    })
-  );
+  import { mapState } from '$lib/state.svelte';
 </script>
 
 <aside class="sidebar">
@@ -31,16 +11,12 @@
         <img src="icon.svg" alt="Website Logo" class="logo" />
     </header>
     <div class="filters-container">
-        <Search
-            events={events}
-            bind:searchTerm={searchTerm}
-            bind:selectedCity={selectedCity}
-        />
+        <Search/>
         <Button buttonType="sort" buttonName="Järjestä" />
         <Button buttonType="filters" buttonName="Suodata" />
     </div>
     
-    {#each filteredEvents as event (event.id)}
+    {#each mapState.filteredEvents as event (event.id)}
         <Card {event} />
     {:else}
         <p>Kartalla ei löydy tapahtumia.</p>

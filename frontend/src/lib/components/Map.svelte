@@ -4,10 +4,9 @@
     import { fetchEventsInView, fetchAllEvents } from '$lib/api';
     import type typeofLeaflet from 'leaflet';
     import type { KideEvent } from '$lib/types';
+	import { mapState } from '$lib/state.svelte';
 
     type LType = typeof import('leaflet');
-
-    let { onEventsChange }: { onEventsChange: (events: KideEvent[]) => void } = $props();
 
     const BASE_COORDS: [number, number] = [63.1, 27.5];
     const BASE_ZOOM = 7;
@@ -22,6 +21,9 @@
     const CLUSTER_RADIUS = 20;
 
     let mapContainer: HTMLDivElement;
+
+    let clusterGroupInstance = $state<MarkerClusterGroup | null>(null);
+    let leafLib = $state<typeof typeofLeaflet | null>(null);
     
     // Get the Leaflet library from the global window object if it exists
     const getLeaflet = () => typeof window !== 'undefined' ? (window as any).L : null;
@@ -114,19 +116,27 @@
     // Fetch events in the current map view and update the parent component
     const handleMoveEnd = async (map: Map) => {
         const eventsInView = await fetchEventsInView(map);
-        const sortedInView = sortEvents(eventsInView);
-        onEventsChange(sortedInView);
+        if (eventsInView && eventsInView.length > 0) {
+            const sorted = sortEvents(eventsInView);
+            mapState.setEvents(sorted);
+        }
     };
 
+    // Effect to initialize the map, fetch events, and set up event listeners
     $effect(() => {
         
         let L: typeof typeofLeaflet = getLeaflet();
         if (!L) return;
 
+        leafLib = L;
+
         let map: Map = initMap(L);
         let clusterGroup: MarkerClusterGroup = createClusterGroup(L);
 
         clusterGroup.on('clusterclick', (e: any) => handleClusterClick(map!, e));
+        map.addLayer(clusterGroup);
+
+        clusterGroupInstance = clusterGroup;
 
         // 3. Fetch and populate markers
         fetchAllEvents().then((fetchedEvents) => {
@@ -143,7 +153,7 @@
             }
 
             const sorted = sortEvents(fetchedEvents);
-            onEventsChange(sorted);
+            mapState.setEvents(sorted);
         })
         .catch((error) => {
             console.error('Error fetching events:', error);
@@ -159,7 +169,20 @@
         };
     });
 
-    
+
+
+    // Re-render markers whenever mapState.filteredEvents changes
+    $effect(() => {
+        if (!clusterGroupInstance || !leafLib) return;
+
+        clusterGroupInstance.clearLayers();
+        const eventMarker = getCustomIcon(leafLib);
+
+        for (const event of mapState.filteredEvents) {
+            const marker = createMarker(event, eventMarker, leafLib);
+            clusterGroupInstance.addLayer(marker);
+        }
+    });
 
 </script>
 
