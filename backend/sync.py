@@ -2,6 +2,7 @@ import asyncio
 import logging
 import httpx
 from typing import List
+from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.sqlite import insert as sqlite_upsert
 from pydantic import ValidationError
@@ -109,7 +110,26 @@ async def upsert_event(db: AsyncSession, data: KideResponseModel) -> bool:
     return True
 
 
-async def sync_kide_events(db: AsyncSession):
+async def delete_removed_events(db: AsyncSession, new_product_ids: set[str]) -> int:
+    """Deletes events from the database that are no longer present in the Kide API."""
+
+    existing_ids_result = await db.execute(select(EventModel.id))
+    existing_ids = {row[0] for row in existing_ids_result.fetchall()}
+
+    ids_to_delete = existing_ids - new_product_ids
+
+    if ids_to_delete:
+        delete_stmt = delete(EventModel).where(EventModel.id.in_(ids_to_delete))
+        await db.execute(delete_stmt)
+        logger.info(f"Deleted {len(ids_to_delete)} events no longer present in Kide API.")
+        await db.commit()
+
+    else:
+        logger.info("No events to delete; all existing events are still present in Kide API.")
+
+    return len(ids_to_delete)
+
+async def sync_kide_events(db: AsyncSession) -> None:
     """Main orchestrator function for syncing Kide API events into the database."""
     client_timeout = httpx.Timeout(10.0, connect=5.0)
 
@@ -121,6 +141,11 @@ async def sync_kide_events(db: AsyncSession):
         for detail in details:
             if await upsert_event(db, detail):
                 total_synced += 1
+
+
+        delete_count = await delete_removed_events(db, product_ids)
+
+        total_synced -= delete_count
 
         await db.commit()
         logger.info(f"Kide sync completed: {total_synced} events updated.")
