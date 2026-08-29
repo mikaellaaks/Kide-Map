@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.sqlite import insert as sqlite_upsert
 from pydantic import ValidationError
 
-from schemas import KideResponseModel
+from schemas import KideResponseModel, EventResponse
 from database import EventModel
 
 KIDE_LIST_URL = "https://api.kide.app/api/products"
@@ -42,6 +42,7 @@ async def fetch_product_detail(client: httpx.AsyncClient, product_id: str, semap
         url = f"{KIDE_LIST_URL}/{product_id}"
         response = await client.get(url)
         logger.info(f"Fetching details for product {product_id}")
+
         if response.status_code != 200:
             logger.error(f"Failed to fetch details for product {product_id}: {response.status_code}")
             return None
@@ -64,51 +65,41 @@ async def fetch_all_product_details(client: httpx.AsyncClient, product_ids: set[
     logger.info(f"Fetched details for {len(valid_results)} products.")
     return valid_results
 
-async def upsert_event(db: AsyncSession, data: KideResponseModel) -> bool:
+async def bulk_upsert_event(db: AsyncSession, details: List[KideResponseModel]) -> int:
     """Upserts a single event into the database based on the validated KideResponseModel data."""
-    prod, comp = data.product, data.company
 
-    values = {
-        "id": prod.id,
-        "name": prod.name,
-        "description": prod.description,
-        "company_name": comp.name,
-        "media_filename": prod.media_filename,
-        "link": f"https://kide.app/events/{prod.id}",
-        "place": prod.place,
-        "street_address": prod.street_address,
-        "city": prod.city,
-        "latitude": prod.latitude,
-        "longitude": prod.longitude,
-        "date_actual_from": prod.date_actual_from,
-        "date_actual_until": prod.date_actual_until,
-        "date_sales_from": prod.date_sales_from,
-        "date_sales_until": prod.date_sales_until,
-        "min_price_eur": prod.min_price,
-        "max_price_eur": prod.max_price,
-        "sales_started": prod.sales_started,
-        "sales_ended": prod.sales_ended,
-        "sales_ongoing": prod.sales_ongoing,
-        "sales_paused": prod.sales_paused,
-        "has_free_inventory_items": prod.has_free_inventory_items,
-        "has_inventory_items": prod.has_inventory_items,
-        "availability": prod.availability
+    if not details:
+        return 0
+
+    validated_events: list[EventResponse] = []
+
+    for detail in details:
+        product, company = detail.product, detail.company
+
+        event_dto = EventResponse(
+            **product.model_dump(),
+            company_name=company.name,
+            link=f"https://kide.app/events/{product.id}",
+        )
+        validated_events.append(event_dto)
+
+    values_to_upsert = [event.model_dump(by_alias=False) for event in validated_events]
+
+    insert_stmt = sqlite_upsert(EventModel).values(values_to_upsert)
+    update_cols = {
+        col: insert_stmt.excluded[col]
+        for col in values_to_upsert[0].keys()
+        if col != "id"
     }
 
-    insert_stmt = sqlite_upsert(EventModel).values(**values)
-
-    # Automatically update all non-primary key fields on conflict
     stmt = insert_stmt.on_conflict_do_update(
-        index_elements=['id'],
-        set_={
-            col.name: insert_stmt.excluded[col.name] for col in EventModel.__table__.columns if not col.primary_key
-        }
+        index_elements=["id"],
+        set_=update_cols
     )
 
     await db.execute(stmt)
-    logger.info(f"Event upserted: {prod.id}")
-    return True
-
+    logger.info(f"Upserted {len(values_to_upsert)} events into the database.")
+    return len(values_to_upsert)
 
 async def delete_removed_events(db: AsyncSession, new_product_ids: set[str]) -> int:
     """Deletes events from the database that are no longer present in the Kide API."""
@@ -135,17 +126,15 @@ async def sync_kide_events(db: AsyncSession) -> None:
 
     async with httpx.AsyncClient(headers=HEADERS, timeout=client_timeout) as client:
         product_ids = await get_all_product_ids(client)
+
+        if not product_ids:
+            logger.warning("No product IDs fetched; aborting sync.")
+            return
+
         details = await fetch_all_product_details(client, product_ids)
 
-        total_synced = 0
-        for detail in details:
-            if await upsert_event(db, detail):
-                total_synced += 1
-
-
-        delete_count = await delete_removed_events(db, product_ids)
-
-        total_synced -= delete_count
+        upserted_count = await bulk_upsert_event(db, details)
+        deleted_count = await delete_removed_events(db, product_ids)
 
         await db.commit()
-        logger.info(f"Kide sync completed: {total_synced} events updated.")
+        logger.info(f"Sync completed: {upserted_count} events upserted, {deleted_count} events deleted.")

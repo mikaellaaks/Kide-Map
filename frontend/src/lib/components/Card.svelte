@@ -86,10 +86,10 @@
           <span class="badge muted">Myynti keskeytetty</span>
         {:else if event.salesEnded}
           <span class="badge muted">Myynti päättynyt</span>
-        {:else if event.minPriceEur === event.maxPriceEur}
-          <span class="badge"> {formatPrice(event.minPriceEur)} €</span>
+        {:else if event.minPrice === event.maxPrice}
+          <span class="badge"> {formatPrice(event.minPrice)} €</span>
         {:else}
-          <span class="badge"> {formatPrice(event.minPriceEur)} € – {formatPrice(event.maxPriceEur)} €</span>
+          <span class="badge"> {formatPrice(event.minPrice)} € – {formatPrice(event.maxPrice)} €</span>
         {/if}
       </div>
     </div>

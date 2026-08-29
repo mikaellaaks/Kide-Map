@@ -20,8 +20,8 @@ export interface KideEvent {
     dateSalesUntil: string | null;
 
     // Pricing
-    minPriceEur: number;
-    maxPriceEur: number;
+    minPrice: number;
+    maxPrice: number;
 
     // Sales status
     salesStarted: boolean;

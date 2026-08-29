@@ -43,8 +43,8 @@ class EventModel(Base):
     date_sales_until = Column(DateTime(timezone=True), nullable=True)
     
     # Pricing (Extracted in cents/EUR)
-    min_price_eur = Column(Integer, default=0)
-    max_price_eur = Column(Integer, default=0)
+    min_price = Column(Integer, default=0)
+    max_price = Column(Integer, default=0)
 
     # Sales Status
     sales_started = Column(Boolean, default=False)
@@ -70,8 +70,5 @@ async def init_db():
 async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
     """Dependency function to provide a database session for FastAPI routes."""
     async with AsyncSessionLocal() as session:
-        try:
-            yield session
-        finally:
-            await session.close()
-        
+        yield session
+

@@ -162,8 +162,8 @@ class EventResponse(BaseModel):
     date_actual_until: datetime
     date_sales_from: Optional[datetime] = None
     date_sales_until: Optional[datetime] = None
-    min_price_eur: int
-    max_price_eur: int
+    min_price: int
+    max_price: int
     sales_started: bool
     sales_ended: bool
     sales_ongoing: bool

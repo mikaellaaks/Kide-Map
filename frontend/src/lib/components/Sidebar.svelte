@@ -25,7 +25,7 @@
 
 <style>
   .sidebar {
-    width: 25%;
+    width: 35%;
     height: 100vh;
     margin: 0;
     flex-shrink: 0;
