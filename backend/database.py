@@ -41,6 +41,7 @@ class EventModel(Base):
     date_actual_until = Column(DateTime(timezone=True), nullable=False)
     date_sales_from = Column(DateTime(timezone=True), nullable=True)
     date_sales_until = Column(DateTime(timezone=True), nullable=True)
+    date_modified = Column(DateTime(timezone=True), nullable=True, index=True)
     
     # Pricing (Extracted in cents/EUR)
     min_price = Column(Integer, default=0)

@@ -162,6 +162,7 @@ class EventResponse(BaseModel):
     date_actual_until: datetime
     date_sales_from: Optional[datetime] = None
     date_sales_until: Optional[datetime] = None
+    date_modified: Optional[datetime] = None
     min_price: int
     max_price: int
     sales_started: bool
@@ -171,3 +172,7 @@ class EventResponse(BaseModel):
     has_free_inventory_items: bool
     has_inventory_items: bool
     availability: int
+
+class EventDate(BaseModel):
+    id: str
+    date_modified: Optional[datetime] = None
