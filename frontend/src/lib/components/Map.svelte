@@ -1,10 +1,11 @@
 <script lang="ts">
     import type { DivIcon, Map, Marker, MarkerClusterGroup } from 'leaflet';
     import type {} from 'leaflet.markercluster';
-    import { fetchEventsInView, fetchAllEvents } from '$lib/api';
+    import { untrack } from 'svelte';
+    import { fetchAllEvents } from '$lib/api';
     import type typeofLeaflet from 'leaflet';
     import type { KideEvent } from '$lib/types';
-	import { mapState } from '$lib/state.svelte';
+    import { mapState } from '$lib/state.svelte';
 
     type LType = typeof import('leaflet');
 
@@ -20,83 +21,74 @@
     const CLUSTER_ZOOM_THRESHOLD = 12;
     const CLUSTER_RADIUS = 20;
 
+    // One animation style for every programmatic camera move (cluster click, city select, reset)
+    const FLY_DURATION = 0.8;
+    const FLY_PADDING: [number, number] = [48, 48];
+    const CITY_MAX_ZOOM = 13;
+
     let mapContainer: HTMLDivElement;
 
-    let clusterGroupInstance = $state<MarkerClusterGroup | null>(null);
-    let leafLib = $state<typeof typeofLeaflet | null>(null);
-    
+    let mapInstance = $state.raw<Map | null>(null);
+    let clusterGroupInstance = $state.raw<MarkerClusterGroup | null>(null);
+    let leafLib = $state.raw<typeof typeofLeaflet | null>(null);
+
+    // Markers are created once per event and reused. Plain (non-reactive) bookkeeping.
+    const markers: Record<string, Marker> = {};
+    const shownIds = new Set<string>();
+    let previousCity = '';
+
     // Get the Leaflet library from the global window object if it exists
-    const getLeaflet = () => typeof window !== 'undefined' ? (window as any).L : null;
-
-    // Sort events by date and name
-    const sortEvents = (events: KideEvent[]): KideEvent[] => {
-        return [...events].sort((a, b) => {
-            const dateA = new Date(a.dateActualFrom).getTime();
-            const dateB = new Date(b.dateActualFrom).getTime();
-
-            if (dateA !== dateB) return dateA - dateB;
-
-            return a.name.localeCompare(b.name);
-        });
-    };
+    const getLeaflet = () => (typeof window !== 'undefined' ? (window as any).L : null);
 
     // Create a custom icon for event markers
-    const getCustomIcon = (L: LType) => {
-        const eventIcon = L.divIcon({
+    const getCustomIcon = (L: LType) =>
+        L.divIcon({
             className: 'event-marker',
             html: '<div class="event-marker-dot"></div>',
             iconSize: [ICON_SIZE, ICON_SIZE],
             iconAnchor: [ICON_SIZE / 2, ICON_SIZE / 2],
         });
 
-        return eventIcon;
-    }
-
     // Initialize the Leaflet map with the specified base coordinates and zoom level
     const initMap = (L: LType) => {
-
         const map: Map = L.map(mapContainer).setView(BASE_COORDS, BASE_ZOOM);
         map.setMinZoom(MIN_ZOOM);
 
         L.tileLayer(TILE_LAYER_URL, {
             attribution: ATTRIBUTION,
-            className: 'leaflet-tile-layer'
+            className: 'leaflet-tile-layer',
         }).addTo(map);
 
         return map;
     };
 
     // Create a cluster group with custom options and icon creation function
-    const createClusterGroup = (L: LType): MarkerClusterGroup => {
-        const clusterGroup: MarkerClusterGroup = L.markerClusterGroup({
+    const createClusterGroup = (L: LType): MarkerClusterGroup =>
+        L.markerClusterGroup({
             zoomToBoundsOnClick: false,
-            maxClusterRadius: (zoom: number) => zoom >= CLUSTER_ZOOM_THRESHOLD ? CLUSTER_RADIUS : MAX_CLUSTER_RADIUS,
-            iconCreateFunction: function (cluster: any) {
+            // Adding/removing markers on filter change should not play the
+            // "fly in" animation, otherwise it looks like random fading/teleporting
+            animateAddingMarkers: false,
+            chunkedLoading: true,
+            maxClusterRadius: (zoom: number) =>
+                zoom >= CLUSTER_ZOOM_THRESHOLD ? CLUSTER_RADIUS : MAX_CLUSTER_RADIUS,
+            iconCreateFunction: (cluster: any) => {
                 const count = cluster.getChildCount();
-                let bg = 'var(--gold)';
-
                 return L.divIcon({
-                    html: `<div class="cluster-bubble" style="background:${bg}">${count}</div>`,
+                    html: `<div class="cluster-bubble" style="background:var(--gold)">${count}</div>`,
                     className: 'cluster-icon-wrapper',
                     iconSize: L.point(36, 36),
                 });
-            }
+            },
         });
 
-        return clusterGroup;
-    };
-
     // Create a marker for an event with a custom icon and bind a popup to it
-    const createMarker = (event: KideEvent, eventMarker: DivIcon, L: LType): Marker => {
-        const marker: Marker = L.marker([event.latitude, event.longitude], { icon: eventMarker })
-            .bindPopup(`<b>${event.name}</b>`);
+    const createMarker = (event: KideEvent, eventMarker: DivIcon, L: LType): Marker =>
+        L.marker([event.latitude, event.longitude], { icon: eventMarker }).bindPopup(
+            `<b>${event.name}</b>`
+        );
 
-        return marker;
-    };
-
-
-    // Spiderfy the cluster to show individual markers if the zoom level is at maximum
-    // or if the cluster's markers share the same location bounding box (i.e., they are overlapping)
+    // Spiderfy at max zoom / identical positions, otherwise fly into the cluster
     const handleClusterClick = (map: Map, e: any) => {
         const bounds = e.layer.getBounds();
         const isMaxZoom = map.getZoom() >= map.getMaxZoom();
@@ -107,83 +99,110 @@
             return;
         }
 
-        map.flyToBounds(e.layer.getBounds(), {
-            animate: true,
-            duration: 0.5,
+        map.flyToBounds(bounds, { padding: FLY_PADDING, duration: FLY_DURATION });
+    };
+
+    // Tell the sidebar which area the map is currently showing
+    const publishBounds = (map: Map) => {
+        const b = map.getBounds();
+        mapState.setBounds({
+            minLat: b.getSouth(),
+            maxLat: b.getNorth(),
+            minLng: b.getWest(),
+            maxLng: b.getEast(),
         });
     };
 
-    // Fetch events in the current map view and update the parent component
-    const handleMoveEnd = async (map: Map) => {
-        const eventsInView = await fetchEventsInView(map);
-        if (eventsInView && eventsInView.length > 0) {
-            const sorted = sortEvents(eventsInView);
-            mapState.setEvents(sorted);
-        }
-    };
-
-    // Effect to initialize the map, fetch events, and set up event listeners
+    // 1) Create the map once, load ALL events once
     $effect(() => {
-        
-        let L: typeof typeofLeaflet = getLeaflet();
+        const L: typeof typeofLeaflet = getLeaflet();
         if (!L) return;
 
-        leafLib = L;
+        const map = initMap(L);
+        const clusterGroup = createClusterGroup(L);
 
-        let map: Map = initMap(L);
-        let clusterGroup: MarkerClusterGroup = createClusterGroup(L);
-
-        clusterGroup.on('clusterclick', (e: any) => handleClusterClick(map!, e));
+        clusterGroup.on('clusterclick', (e: any) => handleClusterClick(map, e));
         map.addLayer(clusterGroup);
 
+        map.on('moveend', () => publishBounds(map));
+        publishBounds(map);
+
+        leafLib = L;
+        mapInstance = map;
         clusterGroupInstance = clusterGroup;
 
-        // 3. Fetch and populate markers
-        fetchAllEvents().then((fetchedEvents) => {
+        fetchAllEvents()
+            .then((events) => mapState.setEvents(events))
+            .catch((error) => console.error('Error fetching events:', error));
 
-            const eventMarker = getCustomIcon(L);
-
-            for (const event of fetchedEvents) {
-                const marker: Marker = createMarker(event, eventMarker, L);
-                clusterGroup.addLayer(marker);
-            }
-
-            if (map && clusterGroup) {
-                map.addLayer(clusterGroup);
-            }
-
-            const sorted = sortEvents(fetchedEvents);
-            mapState.setEvents(sorted);
-        })
-        .catch((error) => {
-            console.error('Error fetching events:', error);
-    });
-
-        // 4. Handle moveend event
-        map.on('moveend', async () => {
-            await handleMoveEnd(map!);
-        });
-        
         return () => {
-            map?.remove();
+            map.remove();
+            mapInstance = null;
+            clusterGroupInstance = null;
         };
     });
 
-
-
-    // Re-render markers whenever mapState.filteredEvents changes
+    // 2) Keep markers in sync with the search/city filter.
+    //    Only markers whose visibility actually changed are added/removed,
+    //    so panning/zooming never rebuilds the layer (that was causing the glitches).
     $effect(() => {
-        if (!clusterGroupInstance || !leafLib) return;
+        const group = clusterGroupInstance;
+        const L = leafLib;
+        if (!group || !L) return;
 
-        clusterGroupInstance.clearLayers();
-        const eventMarker = getCustomIcon(leafLib);
+        const events = mapState.events;
+        const wanted = new Set(mapState.filteredEvents.map((e) => e.id));
+        const icon = getCustomIcon(L);
 
-        for (const event of mapState.filteredEvents) {
-            const marker = createMarker(event, eventMarker, leafLib);
-            clusterGroupInstance.addLayer(marker);
+        const toAdd: Marker[] = [];
+        const toRemove: Marker[] = [];
+
+        for (const event of events) {
+            const marker = (markers[event.id] ??= createMarker(event, icon, L));
+            const isShown = shownIds.has(event.id);
+            const shouldShow = wanted.has(event.id);
+
+            if (shouldShow && !isShown) {
+                toAdd.push(marker);
+                shownIds.add(event.id);
+            } else if (!shouldShow && isShown) {
+                toRemove.push(marker);
+                shownIds.delete(event.id);
+            }
         }
+
+        if (toRemove.length) group.removeLayers(toRemove);
+        if (toAdd.length) group.addLayers(toAdd);
     });
 
+    // 3) Move the camera when the selected city changes
+    $effect(() => {
+        const city = mapState.selectedCity;
+        const map = mapInstance;
+        const L = leafLib;
+        if (!map || !L) return;
+
+        untrack(() => {
+            if (city === previousCity) return;
+            previousCity = city;
+
+            if (city === '') {
+                map.flyTo(BASE_COORDS, BASE_ZOOM, { duration: FLY_DURATION });
+                return;
+            }
+
+            const points = mapState.events
+                .filter((e) => e.city === city)
+                .map((e) => [e.latitude, e.longitude] as [number, number]);
+            if (points.length === 0) return;
+
+            map.flyToBounds(L.latLngBounds(points), {
+                padding: FLY_PADDING,
+                maxZoom: CITY_MAX_ZOOM,
+                duration: FLY_DURATION,
+            });
+        });
+    });
 </script>
 
 <section class="map-container">
@@ -210,7 +229,7 @@
         border-radius: 50%;
         background: var(--red);
         border: 2px solid var(--paper);
-        box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
     }
 
     :global(.cluster-bubble) {
@@ -229,5 +248,4 @@
     :global(.cluster-icon-wrapper) {
         background: transparent;
     }
-
 </style>

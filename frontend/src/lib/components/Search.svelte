@@ -29,8 +29,8 @@
 
   <select bind:value={mapState.selectedCity} class="city-filter">
     <option value="">Kaikki kaupungit</option>
-    {#each uniqueCities as city}
-      <option value={city}>{city}</option>
+    {#each mapState.cities as city}
+      <option value={city.name}>{city.name} ({city.count})</option>
     {/each}
   </select>
 </div>

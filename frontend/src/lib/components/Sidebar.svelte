@@ -16,7 +16,7 @@
         <Button buttonType="filters" buttonName="Suodata" />
     </div>
     
-    {#each mapState.filteredEvents as event (event.id)}
+    {#each mapState.visibleEvents as event (event.id)}
         <Card {event} />
     {:else}
         <p>Kartalla ei löydy tapahtumia.</p>
