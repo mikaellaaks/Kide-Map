@@ -5,8 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 import uvicorn
 
-from database import EventModel, get_db_session, init_db
-from schemas import EventResponse
+from database import EventModel, CategoryModel, get_db_session, init_db
+from schemas import EventResponse, CategoryResponse
 
 
 @asynccontextmanager
@@ -74,6 +74,15 @@ async def get_event(
         raise HTTPException(status_code=404, detail="Event not found")
     return EventResponse.model_validate(event)
 
+@app.get("/categories", response_model=list[CategoryResponse])
+async def get_categories(db: AsyncSession = Depends(get_db_session)) -> list[CategoryResponse]:
+    result = await db.execute(
+        select(CategoryModel).order_by(
+            CategoryModel.ordering_number.asc(),
+            CategoryModel.name_fi.asc(),
+        )
+    )
+    return [CategoryResponse.model_validate(row) for row in result.scalars().all()]
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)

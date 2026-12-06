@@ -174,3 +174,16 @@ class EventResponse(BaseModel):
 class EventDate(BaseModel):
     id: str
     date_modified: Optional[datetime] = None
+
+
+class CategoryResponse(BaseModel):
+    model_config = ConfigDict(
+        alias_generator=to_camel,
+        populate_by_name=True,
+        from_attributes=True,
+    )
+
+    id: str
+    name_fi: str
+    name_en: str
+    ordering_number: int

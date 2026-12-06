@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Float, Integer, DateTime, Index, Boolean
+from sqlalchemy import Column, ForeignKey, String, Float, Integer, DateTime, Index, Boolean, Table
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from pathlib import Path
@@ -63,6 +63,22 @@ class EventModel(Base):
     __table_args__ = (
         Index("idx_coordinates", "latitude", "longitude"),
     )
+
+# Many-to-Many relationship with categories
+event_categories = Table(
+    "event_categories",
+    Base.metadata,
+    Column("event_id", String, ForeignKey("events.id", ondelete="CASCADE"), primary_key=True),
+    Column("category_id", String, ForeignKey("categories.id", ondelete="CASCADE"), primary_key=True),
+)
+
+class CategoryModel(Base):
+    __tablename__ = "categories"
+
+    id = Column(String, primary_key=True, index=True)
+    name_fi = Column(String, nullable=False)
+    name_en = Column(String, nullable=False)
+    ordering_number = Column(Integer, default=0)
 
 async def init_db():
     """Initializes the database by creating all tables defined in the models."""

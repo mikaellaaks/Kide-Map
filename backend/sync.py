@@ -1,14 +1,15 @@
+import json
 import asyncio
 import logging
 from typing import Iterable, List
 import httpx
 from pydantic import ValidationError
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_upsert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cleaner import normalize_localized_descriptions
-from database import EventModel
+from database import EventModel, CategoryModel, event_categories
 from schemas import EventDate, EventResponse, KideResponseModel
 
 KIDE_LIST_URL = "https://api.kide.app/api/products"
@@ -86,6 +87,100 @@ def _reconcile_prices(detail: KideResponseModel, min_price: int, max_price: int)
             max_price = variant_max
     return min_price, max_price
 
+def _parse_category_names(raw_name: str | dict | None) -> tuple[str | None, str | None]:
+    if not raw_name:
+        return None, None
+
+    data: str | dict | None
+    if isinstance(raw_name, str):
+        stripped = raw_name.strip()
+        if not stripped:
+            return None, None
+        try:
+            data = json.loads(stripped)
+        except json.JSONDecodeError:
+            data = stripped
+    else:
+        data = raw_name
+
+    name_fi: str | None = None
+    name_en: str | None = None
+
+    if isinstance(data, dict):
+        if isinstance(data.get("fi"), str) and data["fi"].strip():
+            name_fi = data["fi"].strip()
+        if isinstance(data.get("en"), str) and data["en"].strip():
+            name_en = data["en"].strip()
+
+        if not name_fi and not name_en:
+            for val in data.values():
+                if isinstance(val, str) and val.strip():
+                    cleaned = val.strip()
+                    name_fi = cleaned
+                    name_en = cleaned
+                    break
+    elif isinstance(data, str):
+        cleaned = data.strip()
+        if cleaned:
+            name_fi = cleaned
+            name_en = cleaned
+
+    if name_fi and not name_en:
+        name_en = name_fi
+    elif name_en and not name_fi:
+        name_fi = name_en
+
+    return name_fi, name_en
+
+
+async def _sync_event_categories(db: AsyncSession, details: List[KideResponseModel]) -> int:
+    category_map: dict[str, dict[str, object]] = {}
+    links: set[tuple[str, str]] = set()
+    event_ids_in_batch: set[str] = set()
+
+    for detail in details:
+        event_id = detail.product.id
+        event_ids_in_batch.add(event_id)
+
+        for cat in detail.categories or []:
+            links.add((event_id, cat.id))
+            name_fi, name_en = _parse_category_names(cat.name)
+            category_map[cat.id] = {
+                "id": cat.id,
+                "name_fi": name_fi,
+                "name_en": name_en,
+                "ordering_number": cat.ordering_number,
+            }
+
+    if not category_map:
+        return 0
+
+    cat_values = list(category_map.values())
+    cat_insert = sqlite_upsert(CategoryModel).values(cat_values)
+    cat_update_cols = {
+        col: cat_insert.excluded[col]
+        for col in ("name_fi", "name_en", "ordering_number")
+    }
+    cat_stmt = cat_insert.on_conflict_do_update(
+        index_elements=["id"],
+        set_=cat_update_cols,
+        where=(
+            (CategoryModel.ordering_number != cat_insert.excluded.ordering_number)
+            | (CategoryModel.name_fi.is_distinct_from(cat_insert.excluded.name_fi))
+            | (CategoryModel.name_en.is_distinct_from(cat_insert.excluded.name_en))
+        ),
+    )
+    await db.execute(cat_stmt)
+
+    if event_ids_in_batch:
+        await db.execute(
+            delete(event_categories).where(event_categories.c.event_id.in_(event_ids_in_batch))
+        )
+    if links:
+        link_values = [{"event_id": eid, "category_id": cid} for eid, cid in links]
+        await db.execute(insert(event_categories).values(link_values))
+
+    return len(cat_values)
 
 async def bulk_upsert_event(db: AsyncSession, details: List[KideResponseModel]) -> int:
     if not details:
@@ -126,6 +221,9 @@ async def bulk_upsert_event(db: AsyncSession, details: List[KideResponseModel]) 
     )
     await db.execute(stmt)
     logger.info(f"Upserted {len(values_to_upsert)} events into the database.")
+
+    await _sync_event_categories(db, details)
+
     return len(values_to_upsert)
 
 
