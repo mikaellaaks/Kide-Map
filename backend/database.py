@@ -24,7 +24,8 @@ class EventModel(Base):
 
     id = Column(String, primary_key=True, index=True)
     name = Column(String, nullable=False)
-    description = Column(String, nullable=True)
+    description_fi = Column(String, nullable=True)
+    description_en = Column(String, nullable=True)
     company_name = Column(String, nullable=True)
     media_filename = Column(String, nullable=True)
     link = Column(String, nullable=True)

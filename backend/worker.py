@@ -1,29 +1,28 @@
-import logging
 import asyncio
+import logging
 import sys
 
 from database import AsyncSessionLocal, init_db
 from sync import sync_kide_events
 
 logger = logging.getLogger(__name__)
-SYNC_INTERVAL_SECONDS = 300 # 5 minutes
+SYNC_INTERVAL_SECONDS = 300
 
-async def run_sync():
-    """Runs the Kide events synchronization process."""
+
+async def run_sync() -> None:
     try:
         async with AsyncSessionLocal() as db:
             await sync_kide_events(db)
-        logger.info(f"Sync completed.")
-    
+        logger.info("Sync completed.")
     except Exception as e:
         logger.exception(f"Error during sync: {e}")
 
-async def main():
-    """Main entry point for the Kide events synchronization script."""
+
+async def main() -> None:
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-        handlers=[logging.StreamHandler()]
+        handlers=[logging.StreamHandler()],
     )
 
     logger.info("Starting Kide events sync...")
@@ -39,6 +38,7 @@ async def main():
         await run_sync()
         logger.info(f"Waiting for {SYNC_INTERVAL_SECONDS} seconds before next sync")
         await asyncio.sleep(SYNC_INTERVAL_SECONDS)
+
 
 if __name__ == "__main__":
     asyncio.run(main())

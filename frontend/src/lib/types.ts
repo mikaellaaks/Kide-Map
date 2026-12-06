@@ -1,7 +1,8 @@
 export interface KideEvent {
     id: string;
     name: string;
-    description: string | null;
+    descriptionFi: string | null;
+    descriptionEn: string | null;
     companyName: string | null;
     mediaFilename: string | null;
     link: string | null;
