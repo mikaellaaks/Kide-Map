@@ -12,6 +12,7 @@
     const BASE_COORDS: [number, number] = [63.1, 27.5];
     const BASE_ZOOM = 7;
     const MIN_ZOOM = 6;
+    const EVENT_ZOOM = 18;
 
     const ATTRIBUTION = '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>';
     const TILE_LAYER_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -59,6 +60,8 @@
             className: 'leaflet-tile-layer',
         }).addTo(map);
 
+        map.on('click', () => mapState.selectEvent(null));
+
         return map;
     };
 
@@ -84,8 +87,8 @@
 
     // Create a marker for an event with a custom icon and bind a popup to it
     const createMarker = (event: KideEvent, eventMarker: DivIcon, L: LType): Marker =>
-        L.marker([event.latitude, event.longitude], { icon: eventMarker }).bindPopup(
-            `<b>${event.name}</b>`
+        L.marker([event.latitude, event.longitude], { icon: eventMarker }).on('click', () =>
+            mapState.selectEvent(event.id, 'map')
         );
 
     // Spiderfy at max zoom / identical positions, otherwise fly into the cluster
@@ -199,6 +202,23 @@
             map.flyToBounds(L.latLngBounds(points), {
                 padding: FLY_PADDING,
                 maxZoom: CITY_MAX_ZOOM,
+                duration: FLY_DURATION,
+            });
+        });
+    });
+
+    // 4) Card clicked in the sidebar -> fly to its marker (same animation as the other camera moves)
+    $effect(() => {
+        const id = mapState.selectedEventId;
+        const source = mapState.selectionSource;
+        const map = mapInstance;
+        if (!map || !id || source !== 'sidebar') return;
+
+        untrack(() => {
+            const event = mapState.events.find((e) => e.id === id);
+            if (!event) return;
+
+            map.flyTo([event.latitude, event.longitude], Math.max(map.getZoom(), EVENT_ZOOM), {
                 duration: FLY_DURATION,
             });
         });

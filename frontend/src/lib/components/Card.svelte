@@ -1,6 +1,58 @@
 <script lang="ts">
   import type { KideEvent } from '$lib/types';
+  import { slide } from 'svelte/transition';
+  import { mapState } from '$lib/state.svelte';
   let { event }: { event: KideEvent } = $props();
+
+  let cardEl: HTMLElement;
+
+  const expanded = $derived(mapState.selectedEventId === event.id);
+
+  const toggle = () => {
+    mapState.selectEvent(expanded ? null : event.id, 'sidebar');
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggle();
+    }
+  };
+
+  const MARGIN = 16; // breathing room at the sidebar's top/bottom edge
+
+  let detailsEl = $state<HTMLElement>();
+
+  // Scrolls ONLY the sidebar (the card's parent), never the page.
+  // alignCardTop: jump the card to the top first (used for map clicks).
+  const reveal = (alignCardTop: boolean) => {
+    const scroller = cardEl?.parentElement;
+    if (!scroller || !detailsEl) return;
+
+    const view = scroller.getBoundingClientRect();
+    const top = view.top + MARGIN;
+    const bottom = view.bottom - MARGIN;
+
+    if (alignCardTop) {
+      scroller.scrollTop += cardEl.getBoundingClientRect().top - top;
+    }
+
+    const d = detailsEl.getBoundingClientRect();
+    if (d.height >= bottom - top || d.top < top) {
+      // Description can't fit (or is above the edge): show it from its start
+      scroller.scrollTop += d.top - top;
+    } else if (d.bottom > bottom) {
+      // Cut off at the bottom: scroll just enough to show all of it
+      scroller.scrollTop += d.bottom - bottom;
+    }
+    // Otherwise it's already fully visible: don't move
+  };
+
+  // Selected from the map: jump to the card, then make sure the description is visible
+  $effect(() => {
+    if (expanded && detailsEl && mapState.selectionSource === 'map') reveal(true);
+  });
+
 
   const formatDateRange = (startStr: string, endStr: string): string => {
     const start = new Date(startStr);
@@ -31,9 +83,16 @@
   const formatPrice = (cents: number): string => (cents / 100).toFixed(2).replace('.', ',');
 </script>
 
-<a href={event.link} target="_blank" rel="noopener noreferrer" class="event-card">
-  
-  <div class="card-body">
+<article class="event-card" class:expanded bind:this={cardEl} id={`event-${event.id}`}>
+  <div
+    class="card-toggle"
+    role="button"
+    tabindex="0"
+    aria-expanded={expanded}
+    onclick={toggle}
+    onkeydown={onKey}
+  >
+    <div class="card-body">
     {#if event.mediaFilename}
       <figure class="card-media">
         <img src={event.mediaFilename} alt="" class="event-image" loading="lazy" />
@@ -94,7 +153,25 @@
       </div>
     </div>
   </div>
-</a>
+  </div>
+  {#if expanded}
+  <div
+    class="card-details"
+    bind:this={detailsEl}
+    transition:slide={{ duration: mapState.selectionSource === 'map' ? 0 : 200 }}
+    onintroend={() => {
+      if (mapState.selectionSource === 'sidebar') reveal(false);
+    }}
+  >
+    {#if event.descriptionFi}
+      <p class="description">{event.descriptionFi}</p>
+    {/if}
+    <a class="kide-link" href={event.link} target="_blank" rel="noopener noreferrer">
+      Avaa Kidessä →
+    </a>
+  </div>
+  {/if}
+</article>
 
 <style>
 
@@ -140,6 +217,43 @@
   .event-card:hover {
     transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  }
+
+  .event-card {
+    scroll-margin-top: 0.5rem;
+  }
+
+  .event-card.expanded {
+    border-color: var(--red);
+  }
+
+  .card-toggle {
+    cursor: pointer;
+  }
+
+  .card-details {
+    border-top: 1px solid var(--ink);
+    padding-top: 0.75rem;
+    margin-top: 0.75rem;
+  }
+
+  .description {
+    margin: 0 0 0.75rem;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    color: var(--ink);
+    white-space: pre-line; /* keeps paragraph breaks from the description */
+  }
+
+  .kide-link {
+    display: inline-block;
+    padding: 0.35rem 0.75rem;
+    border-radius: 16px;
+    background: var(--red);
+    color: var(--white);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.9rem;
   }
 
   .card-header {

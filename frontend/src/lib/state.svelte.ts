@@ -10,6 +10,13 @@ class MapState {
     hoveredEventId = $state<string | null>(null);
     selectedCity = $state<string>('');
     searchTerm = $state<string>('');
+	selectedEventId = $state<string | null>(null);
+	selectionSource = $state<'map' | 'sidebar' | null>(null);
+
+	selectEvent(id: string | null, source: 'map' | 'sidebar' | null = null) {
+		this.selectedEventId = id;
+		this.selectionSource = source;
+	}
 
     setEvents(newEvents: KideEvent[]) {
         // Sort once here (by date, then name) instead of on every map move
