@@ -1,48 +1,68 @@
 <script lang="ts">
-    import type { DivIcon, Map, Marker, MarkerClusterGroup } from 'leaflet';
+    import type * as Leaflet from 'leaflet';
     import type {} from 'leaflet.markercluster';
     import { untrack } from 'svelte';
     import { fetchAllEvents } from '$lib/api';
-    import type typeofLeaflet from 'leaflet';
     import type { KideEvent } from '$lib/types';
     import { mapState } from '$lib/state.svelte';
+    import { mapActions } from '$lib/mapActions';
 
     type LType = typeof import('leaflet');
+    type ClusterClickEvent = Leaflet.LeafletEvent & { layer: Leaflet.MarkerCluster };
+
+    interface MapContext {
+        L: LType;
+        map: Leaflet.Map;
+        group: Leaflet.MarkerClusterGroup;
+        icon: Leaflet.DivIcon;
+    }
 
     const BASE_COORDS: [number, number] = [63.1, 27.5];
     const BASE_ZOOM = 7;
     const MIN_ZOOM = 6;
-    const EVENT_ZOOM = 18;
+    const EVENT_ZOOM = 17;
 
     const ATTRIBUTION = '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>';
     const TILE_LAYER_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
     const ICON_SIZE = 16;
+    const CLUSTER_ICON_SIZE = 36;
     const MAX_CLUSTER_RADIUS = 80;
     const CLUSTER_ZOOM_THRESHOLD = 12;
     const CLUSTER_RADIUS = 20;
 
     // One animation style for every programmatic camera move (cluster click, city select, reset)
-    const FLY_DURATION = 0.8;
+    const FLY_DURATION = 0.65;
     const FLY_PADDING: [number, number] = [48, 48];
     const CITY_MAX_ZOOM = 13;
 
     let mapContainer: HTMLDivElement;
 
-    let mapInstance = $state.raw<Map | null>(null);
-    let clusterGroupInstance = $state.raw<MarkerClusterGroup | null>(null);
-    let leafLib = $state.raw<typeof typeofLeaflet | null>(null);
+    // Everything that exists only after client-side init, set in one assignment
+    let ctx = $state.raw<MapContext | null>(null);
 
     // Markers are created once per event and reused. Plain (non-reactive) bookkeeping.
-    const markers: Record<string, Marker> = {};
+    const markers = new Map<string, Leaflet.Marker>();
     const shownIds = new Set<string>();
     let previousCity = '';
 
-    // Get the Leaflet library from the global window object if it exists
-    const getLeaflet = () => (typeof window !== 'undefined' ? (window as any).L : null);
+    // View to return to after zooming in on an event. Saved on the first zoom-in only,
+    // so jumping between several events still returns to where the user started.
+    let savedView: { center: Leaflet.LatLng; zoom: number } | null = null;
+    let onReturnEnd: (() => void) | null = null;
 
-    // Create a custom icon for event markers
-    const getCustomIcon = (L: LType) =>
+    const hasValidCoords = (event: KideEvent): boolean =>
+        Number.isFinite(event.latitude) && Number.isFinite(event.longitude);
+
+    const loadLeaflet = async (): Promise<LType> => {
+        const mod: any = await import('leaflet');
+        const L: LType = mod.default ?? { ...mod };
+        (window as any).L = L;
+        await import('leaflet.markercluster');
+        return L;
+    };
+
+    const createEventIcon = (L: LType): Leaflet.DivIcon =>
         L.divIcon({
             className: 'event-marker',
             html: '<div class="event-marker-dot"></div>',
@@ -50,23 +70,18 @@
             iconAnchor: [ICON_SIZE / 2, ICON_SIZE / 2],
         });
 
-    // Initialize the Leaflet map with the specified base coordinates and zoom level
-    const initMap = (L: LType) => {
-        const map: Map = L.map(mapContainer).setView(BASE_COORDS, BASE_ZOOM);
-        map.setMinZoom(MIN_ZOOM);
+    const initMap = (L: LType): Leaflet.Map => {
+        const map = L.map(mapContainer, { minZoom: MIN_ZOOM }).setView(BASE_COORDS, BASE_ZOOM);
 
         L.tileLayer(TILE_LAYER_URL, {
             attribution: ATTRIBUTION,
             className: 'leaflet-tile-layer',
         }).addTo(map);
 
-        map.on('click', () => mapState.selectEvent(null));
-
         return map;
     };
 
-    // Create a cluster group with custom options and icon creation function
-    const createClusterGroup = (L: LType): MarkerClusterGroup =>
+    const createClusterGroup = (L: LType): Leaflet.MarkerClusterGroup =>
         L.markerClusterGroup({
             zoomToBoundsOnClick: false,
             // Adding/removing markers on filter change should not play the
@@ -75,30 +90,59 @@
             chunkedLoading: true,
             maxClusterRadius: (zoom: number) =>
                 zoom >= CLUSTER_ZOOM_THRESHOLD ? CLUSTER_RADIUS : MAX_CLUSTER_RADIUS,
-            iconCreateFunction: (cluster: any) => {
-                const count = cluster.getChildCount();
-                return L.divIcon({
-                    html: `<div class="cluster-bubble" style="background:var(--gold)">${count}</div>`,
+            iconCreateFunction: (cluster) =>
+                L.divIcon({
+                    html: `<div class="cluster-bubble" style="background:var(--gold)">${cluster.getChildCount()}</div>`,
                     className: 'cluster-icon-wrapper',
-                    iconSize: L.point(36, 36),
-                });
-            },
+                    iconSize: L.point(CLUSTER_ICON_SIZE, CLUSTER_ICON_SIZE),
+                }),
         });
 
-    // Create a marker for an event with a custom icon and bind a popup to it
-    const createMarker = (event: KideEvent, eventMarker: DivIcon, L: LType): Marker =>
-        L.marker([event.latitude, event.longitude], { icon: eventMarker }).on('click', () =>
-            mapState.selectEvent(event.id, 'map')
+    const flyToEvent = (map: Leaflet.Map, event: KideEvent) => {
+        if (!hasValidCoords(event)) return;
+        const zoom = Math.max(map.getZoom(), EVENT_ZOOM);
+        map.flyTo([event.latitude, event.longitude], zoom, { duration: FLY_DURATION });
+    };
+
+    // Selecting is all a marker does; the camera follows the selection (effect 4)
+    const createMarker = (event: KideEvent, { L, icon }: MapContext): Leaflet.Marker =>
+        L.marker([event.latitude, event.longitude], { icon }).on('click', () =>
+            mapState.selectEvent(event.id, 'map'),
         );
 
+    const cancelReturn = (map: Leaflet.Map) => {
+        if (onReturnEnd) map.off('moveend', onReturnEnd);
+        onReturnEnd = null;
+    };
+
+    // Fly back to the saved view first. The selection is cleared only once the map has
+    // arrived, so the sidebar keeps showing the event and then swaps to a correct list.
+    const returnToSavedView = () => {
+        const current = ctx;
+        if (!current || onReturnEnd) return;
+
+        if (!savedView) {
+            mapState.selectEvent(null);
+            return;
+        }
+
+        onReturnEnd = () => {
+            onReturnEnd = null;
+            savedView = null;
+            mapState.selectEvent(null);
+        };
+        current.map.once('moveend', onReturnEnd);
+        current.map.flyTo(savedView.center, savedView.zoom, { duration: FLY_DURATION });
+    };
+
     // Spiderfy at max zoom / identical positions, otherwise fly into the cluster
-    const handleClusterClick = (map: Map, e: any) => {
-        const bounds = e.layer.getBounds();
+    const handleClusterClick = (map: Leaflet.Map, { layer }: ClusterClickEvent) => {
+        const bounds = layer.getBounds();
         const isMaxZoom = map.getZoom() >= map.getMaxZoom();
         const equalBounds = bounds.getNorthEast().equals(bounds.getSouthWest());
 
         if (isMaxZoom || equalBounds) {
-            e.layer.spiderfy();
+            layer.spiderfy();
             return;
         }
 
@@ -106,7 +150,7 @@
     };
 
     // Tell the sidebar which area the map is currently showing
-    const publishBounds = (map: Map) => {
+    const publishBounds = (map: Leaflet.Map) => {
         const b = map.getBounds();
         mapState.setBounds({
             minLat: b.getSouth(),
@@ -116,78 +160,96 @@
         });
     };
 
-    // 1) Create the map once, load ALL events once
+    // 1) Initialize Leaflet client-side once and load events
     $effect(() => {
-        const L: typeof typeofLeaflet = getLeaflet();
-        if (!L) return;
+        let cancelled = false;
+        let map: Leaflet.Map | undefined;
 
-        const map = initMap(L);
-        const clusterGroup = createClusterGroup(L);
+        mapActions.back = returnToSavedView;
 
-        clusterGroup.on('clusterclick', (e: any) => handleClusterClick(map, e));
-        map.addLayer(clusterGroup);
+        (async () => {
+            const L = await loadLeaflet();
+            if (cancelled) return;
 
-        map.on('moveend', () => publishBounds(map));
-        publishBounds(map);
+            map = initMap(L);
+            const group = createClusterGroup(L);
+            const icon = createEventIcon(L);
+            const createdMap = map;
 
-        leafLib = L;
-        mapInstance = map;
-        clusterGroupInstance = clusterGroup;
+            group.on('clusterclick', (e) => handleClusterClick(createdMap, e as ClusterClickEvent));
+            createdMap.addLayer(group);
+            createdMap.on('moveend', () => publishBounds(createdMap));
+            publishBounds(createdMap);
 
-        fetchAllEvents()
-            .then((events) => mapState.setEvents(events))
-            .catch((error) => console.error('Error fetching events:', error));
+            ctx = { L, map: createdMap, group, icon };
+
+            try {
+                const events = await fetchAllEvents();
+                if (!cancelled) mapState.setEvents(events);
+            } catch (error) {
+                console.error('Error fetching events:', error);
+            }
+        })();
 
         return () => {
-            map.remove();
-            mapInstance = null;
-            clusterGroupInstance = null;
+            cancelled = true;
+            mapActions.back = () => {};
+            map?.remove();
+            ctx = null;
+            markers.clear();
+            shownIds.clear();
+            previousCity = '';
+            savedView = null;
+            onReturnEnd = null;
         };
     });
 
-    // 2) Keep markers in sync with the search/city filter.
-    //    Only markers whose visibility actually changed are added/removed,
-    //    so panning/zooming never rebuilds the layer (that was causing the glitches).
+    // 2) Diff visible markers on filter changes without rebuilding existing markers
     $effect(() => {
-        const group = clusterGroupInstance;
-        const L = leafLib;
-        if (!group || !L) return;
-
-        const events = mapState.events;
+        const current = ctx;
         const wanted = new Set(mapState.filteredEvents.map((e) => e.id));
-        const icon = getCustomIcon(L);
+        if (!current) return;
 
-        const toAdd: Marker[] = [];
-        const toRemove: Marker[] = [];
+        untrack(() => {
+            const toAdd: Leaflet.Marker[] = [];
+            const toRemove: Leaflet.Marker[] = [];
 
-        for (const event of events) {
-            const marker = (markers[event.id] ??= createMarker(event, icon, L));
-            const isShown = shownIds.has(event.id);
-            const shouldShow = wanted.has(event.id);
+            for (const event of mapState.events) {
+                const isShown = shownIds.has(event.id);
+                const shouldShow = wanted.has(event.id);
 
-            if (shouldShow && !isShown) {
-                toAdd.push(marker);
-                shownIds.add(event.id);
-            } else if (!shouldShow && isShown) {
-                toRemove.push(marker);
-                shownIds.delete(event.id);
+                if (shouldShow && !isShown) {
+                    if (!hasValidCoords(event)) continue;
+                    let marker = markers.get(event.id);
+                    if (!marker) {
+                        marker = createMarker(event, current);
+                        markers.set(event.id, marker);
+                    }
+                    toAdd.push(marker);
+                    shownIds.add(event.id);
+                } else if (!shouldShow && isShown) {
+                    const marker = markers.get(event.id);
+                    if (marker) toRemove.push(marker);
+                    shownIds.delete(event.id);
+                }
             }
-        }
 
-        if (toRemove.length) group.removeLayers(toRemove);
-        if (toAdd.length) group.addLayers(toAdd);
+            if (toRemove.length) current.group.removeLayers(toRemove);
+            if (toAdd.length) current.group.addLayers(toAdd);
+        });
     });
 
-    // 3) Move the camera when the selected city changes
+    // 3) Move camera when selected city changes
     $effect(() => {
         const city = mapState.selectedCity;
-        const map = mapInstance;
-        const L = leafLib;
-        if (!map || !L) return;
+        const current = ctx;
+        if (!current) return;
 
         untrack(() => {
             if (city === previousCity) return;
             previousCity = city;
+
+            const { L, map } = current;
 
             if (city === '') {
                 map.flyTo(BASE_COORDS, BASE_ZOOM, { duration: FLY_DURATION });
@@ -195,8 +257,9 @@
             }
 
             const points = mapState.events
-                .filter((e) => e.city === city)
+                .filter((e) => e.city === city && hasValidCoords(e))
                 .map((e) => [e.latitude, e.longitude] as [number, number]);
+
             if (points.length === 0) return;
 
             map.flyToBounds(L.latLngBounds(points), {
@@ -207,20 +270,20 @@
         });
     });
 
-    // 4) Card clicked in the sidebar -> fly to its marker (same animation as the other camera moves)
+    // 4) Zoom to the selected event (from a marker or a sidebar card).
+    //    Clearing the selection is handled by returnToSavedView, not here.
     $effect(() => {
         const id = mapState.selectedEventId;
-        const source = mapState.selectionSource;
-        const map = mapInstance;
-        if (!map || !id || source !== 'sidebar') return;
+        const current = ctx;
+        if (!current || !id) return;
 
         untrack(() => {
             const event = mapState.events.find((e) => e.id === id);
             if (!event) return;
 
-            map.flyTo([event.latitude, event.longitude], Math.max(map.getZoom(), EVENT_ZOOM), {
-                duration: FLY_DURATION,
-            });
+            cancelReturn(current.map); // picked another event mid-return
+            savedView ??= { center: current.map.getCenter(), zoom: current.map.getZoom() };
+            flyToEvent(current.map, event);
         });
     });
 </script>

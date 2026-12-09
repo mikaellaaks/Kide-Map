@@ -3,64 +3,138 @@
   import Search from './Search.svelte';
   import Button from './Button.svelte';
   import { mapState } from '$lib/state.svelte';
+  import { mapActions } from '$lib/mapActions';
+  import type { KideEvent } from '$lib/types';
 
-  let sidebarEl: HTMLElement;
-  let anchor: { id: string; top: number } | null = null;
+  const selected = $derived(
+    mapState.events.find((e) => e.id === mapState.selectedEventId) ?? null,
+  );
 
-  // Before the list re-renders: remember where the selected card sits in the sidebar
+  // Keep rendering the last selected event while the detail view slides out
+  let shown = $state.raw<KideEvent | null>(null);
   $effect.pre(() => {
-    void mapState.visibleEvents;
-    const id = mapState.selectedEventId;
-    const el = id ? document.getElementById(`event-${id}`) : null;
-
-    anchor =
-      el && sidebarEl && mapState.selectionSource === 'sidebar'
-        ? { id: id!, top: el.getBoundingClientRect().top - sidebarEl.getBoundingClientRect().top }
-        : null;
+    if (selected) shown = selected;
   });
 
-  // After the list re-rendered: scroll so it's back at that position
-  $effect(() => {
-    void mapState.visibleEvents;
-    if (!anchor || !sidebarEl) return;
-
-    const el = document.getElementById(`event-${anchor.id}`);
-    if (!el) return;
-
-    const top = el.getBoundingClientRect().top - sidebarEl.getBoundingClientRect().top;
-    sidebarEl.scrollTop += top - anchor.top;
+  // Freeze the list while a detail is open. The map zooms in, so "visible on the map"
+  // shrinks to a few events, but the list should be exactly as the user left it.
+  let listEvents = $state.raw(mapState.visibleEvents);
+  $effect.pre(() => {
+    if (!selected) listEvents = mapState.visibleEvents;
   });
+
+  const onKeydown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && selected) mapActions.back();
+  };
 </script>
 
-<aside class="sidebar" bind:this={sidebarEl}>
+<svelte:window onkeydown={onKeydown} />
+
+<aside class="sidebar">
+  <!-- Both views stay mounted, so the list keeps its scroll position -->
+  <div class="view list" class:away={!!selected} inert={!!selected}>
     <header>
-        <h1>Opiskelijakartta</h1>
-        <img src="icon.svg" alt="Website Logo" class="logo" />
+      <h1>Opiskelijakartta</h1>
+      <img src="icon.svg" alt="Website Logo" class="logo" />
     </header>
     <div class="filters-container">
-        <Search/>
-        <Button buttonType="sort" buttonName="Järjestä" />
-        <Button buttonType="filters" buttonName="Suodata" />
+      <Search />
+      <Button buttonType="sort" buttonName="Järjestä" />
+      <Button buttonType="filters" buttonName="Suodata" />
     </div>
-    
-    {#each mapState.visibleEvents as event (event.id)}
-        <Card {event} />
+
+    {#each listEvents as event (event.id)}
+      <Card {event} />
     {:else}
-        <p>Kartalla ei löydy tapahtumia.</p>
+      <p>Kartalla ei löydy tapahtumia.</p>
     {/each}
+  </div>
+
+  <div class="view detail" class:active={!!selected} inert={!selected}>
+    <button class="back-btn" onclick={() => mapActions.back()}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M19 12H5" />
+        <path d="M12 19l-7-7 7-7" />
+      </svg>
+      Takaisin
+    </button>
+
+    {#if shown}
+      {#key shown.id}
+        <Card event={shown} detail />
+      {/key}
+    {/if}
+  </div>
 </aside>
 
 <style>
   .sidebar {
+    position: relative;
     width: 35%;
     height: 100vh;
     margin: 0;
     flex-shrink: 0;
     background-color: var(--paper);
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+
+  /* Each view is a full-size scroller of its own, stacked on top of each other */
+  .view {
+    position: absolute;
+    inset: 0;
     overflow-y: auto;
     padding: 1rem;
-    scrollbar-color: gray transparent;
     box-sizing: border-box;
+    scrollbar-color: gray transparent;
+    transition:
+      transform 0.3s ease,
+      opacity 0.3s ease;
+  }
+
+  .view[inert] {
+    pointer-events: none;
+  }
+
+  .list.away {
+    transform: translateX(-2rem);
+    opacity: 0;
+  }
+
+  .detail {
+    transform: translateX(2rem);
+    opacity: 0;
+  }
+
+  .detail.active {
+    transform: none;
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .view {
+      transition: none;
+    }
+  }
+
+  .back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    height: 2.5rem;
+    margin-bottom: 1rem;
+    padding: 0.5rem 1rem;
+    border: none;
+    border-radius: 8px;
+    background-color: var(--red);
+    color: white;
+    font-size: 1rem;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  .back-btn:hover {
+    background-color: var(--dark-red);
   }
 
   .filters-container {
@@ -82,5 +156,4 @@
     width: 120px;
     height: 120px;
   }
-
 </style>

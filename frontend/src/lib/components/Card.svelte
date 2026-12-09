@@ -1,58 +1,18 @@
 <script lang="ts">
   import type { KideEvent } from '$lib/types';
-  import { slide } from 'svelte/transition';
   import { mapState } from '$lib/state.svelte';
-  let { event }: { event: KideEvent } = $props();
 
-  let cardEl: HTMLElement;
+  // detail: the full view shown in the sidebar once an event is selected
+  let { event, detail = false }: { event: KideEvent; detail?: boolean } = $props();
 
-  const expanded = $derived(mapState.selectedEventId === event.id);
-
-  const toggle = () => {
-    mapState.selectEvent(expanded ? null : event.id, 'sidebar');
-  };
+  const open = () => mapState.selectEvent(event.id, 'sidebar');
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      toggle();
+      open();
     }
   };
-
-  const MARGIN = 16; // breathing room at the sidebar's top/bottom edge
-
-  let detailsEl = $state<HTMLElement>();
-
-  // Scrolls ONLY the sidebar (the card's parent), never the page.
-  // alignCardTop: jump the card to the top first (used for map clicks).
-  const reveal = (alignCardTop: boolean) => {
-    const scroller = cardEl?.parentElement;
-    if (!scroller || !detailsEl) return;
-
-    const view = scroller.getBoundingClientRect();
-    const top = view.top + MARGIN;
-    const bottom = view.bottom - MARGIN;
-
-    if (alignCardTop) {
-      scroller.scrollTop += cardEl.getBoundingClientRect().top - top;
-    }
-
-    const d = detailsEl.getBoundingClientRect();
-    if (d.height >= bottom - top || d.top < top) {
-      // Description can't fit (or is above the edge): show it from its start
-      scroller.scrollTop += d.top - top;
-    } else if (d.bottom > bottom) {
-      // Cut off at the bottom: scroll just enough to show all of it
-      scroller.scrollTop += d.bottom - bottom;
-    }
-    // Otherwise it's already fully visible: don't move
-  };
-
-  // Selected from the map: jump to the card, then make sure the description is visible
-  $effect(() => {
-    if (expanded && detailsEl && mapState.selectionSource === 'map') reveal(true);
-  });
-
 
   const formatDateRange = (startStr: string, endStr: string): string => {
     const start = new Date(startStr);
@@ -83,86 +43,80 @@
   const formatPrice = (cents: number): string => (cents / 100).toFixed(2).replace('.', ',');
 </script>
 
-<article class="event-card" class:expanded bind:this={cardEl} id={`event-${event.id}`}>
-  <div
-    class="card-toggle"
-    role="button"
-    tabindex="0"
-    aria-expanded={expanded}
-    onclick={toggle}
-    onkeydown={onKey}
-  >
-    <div class="card-body">
-    {#if event.mediaFilename}
-      <figure class="card-media">
-        <img src={event.mediaFilename} alt="" class="event-image" loading="lazy" />
-      </figure>
+{#snippet body()}
+  <div class="card-body">
+  {#if event.mediaFilename}
+    <figure class="card-media">
+      <img src={event.mediaFilename} alt="" class="event-image" loading="lazy" />
+    </figure>
 
-    {:else}
-      <figure class="card-media"></figure>
-    {/if}
-    
-    <div class="card-info">
-      <div class="card-header">
-        <h2 class="card-title">{event.name}</h2>
-      </div>
+  {:else}
+    <figure class="card-media"></figure>
+  {/if}
+  
+  <div class="card-info">
+    <div class="card-header">
+      <h2 class="card-title">{event.name}</h2>
+    </div>
 
-      <div class="category-container">
-        
-      </div>
+    <div class="category-container">
+      
+    </div>
 
-      <div class="meta-row date">
-        <svg class="icon" viewBox="0 0 20 20" fill="currentColor">
-          <path fill-rule="evenodd" d="M5.75 2a.75.75 0 01.75.75V4h7V2.75a.75.75 0 011.5 0V4h.25A2.75 2.75 0 0118 6.75v8.5A2.75 2.75 0 0115.25 18H4.75A2.75 2.75 0 012 15.25v-8.5A2.75 2.75 0 014.75 4H5V2.75A.75.75 0 015.75 2zm-1 5.5c-.69 0-1.25.56-1.25 1.25v6.5c0 .69.56 1.25 1.25 1.25h10.5c.69 0 1.25-.56 1.25-1.25v-6.5c0-.69-.56-1.25-1.25-1.25H4.75z" clip-rule="evenodd" />
-        </svg>
-        <span class="info-text">{formatDateRange(event.dateActualFrom, event.dateActualUntil)}</span>
-      </div>
+    <div class="meta-row date">
+      <svg class="icon" viewBox="0 0 20 20" fill="currentColor">
+        <path fill-rule="evenodd" d="M5.75 2a.75.75 0 01.75.75V4h7V2.75a.75.75 0 011.5 0V4h.25A2.75 2.75 0 0118 6.75v8.5A2.75 2.75 0 0115.25 18H4.75A2.75 2.75 0 012 15.25v-8.5A2.75 2.75 0 014.75 4H5V2.75A.75.75 0 015.75 2zm-1 5.5c-.69 0-1.25.56-1.25 1.25v6.5c0 .69.56 1.25 1.25 1.25h10.5c.69 0 1.25-.56 1.25-1.25v-6.5c0-.69-.56-1.25-1.25-1.25H4.75z" clip-rule="evenodd" />
+      </svg>
+      <span class="info-text">{formatDateRange(event.dateActualFrom, event.dateActualUntil)}</span>
+    </div>
 
-      <div class="meta-row time">
-        <svg class="icon" viewBox="0 0 20 20" fill="currentColor">
-          <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-13a.75.75 0 00-1.5 0v5c0 .2.08.39.22.53l3 3a.75.75 0 001.06-1.06l-2.78-2.78V5z" clip-rule="evenodd" />
-        </svg>
-        <span class="info-text">klo {formatTimeRange(event.dateActualFrom, event.dateActualUntil)}</span>
-      </div>
+    <div class="meta-row time">
+      <svg class="icon" viewBox="0 0 20 20" fill="currentColor">
+        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-13a.75.75 0 00-1.5 0v5c0 .2.08.39.22.53l3 3a.75.75 0 001.06-1.06l-2.78-2.78V5z" clip-rule="evenodd" />
+      </svg>
+      <span class="info-text">klo {formatTimeRange(event.dateActualFrom, event.dateActualUntil)}</span>
+    </div>
 
-      <div class="meta-row location">
-        <svg class="icon" viewBox="0 0 20 20" fill="currentColor">
-          <path fill-rule="evenodd" d="M9.69 18.933l.003.001C9.89 19.02 10 19 10 19s.11.02.307-.066l.003-.001.006-.003.018-.008a5.741 5.741 0 00.281-.14c.186-.096.446-.24.757-.433.62-.384 1.445-.966 2.274-1.765C15.302 14.988 17 12.493 17 9A7 7 0 103 9c0 3.492 1.698 5.988 3.355 7.584a13.731 13.731 0 003.03 2.198l.018.009.006.003zM10 11.25a2.25 2.25 0 100-4.5 2.25 2.25 0 000 4.5z" clip-rule="evenodd" />
-        </svg>
-        <address class="info-text">{event.city}, <span class="place">{event.place}</span></address>
-      </div>
+    <div class="meta-row location">
+      <svg class="icon" viewBox="0 0 20 20" fill="currentColor">
+        <path fill-rule="evenodd" d="M9.69 18.933l.003.001C9.89 19.02 10 19 10 19s.11.02.307-.066l.003-.001.006-.003.018-.008a5.741 5.741 0 00.281-.14c.186-.096.446-.24.757-.433.62-.384 1.445-.966 2.274-1.765C15.302 14.988 17 12.493 17 9A7 7 0 103 9c0 3.492 1.698 5.988 3.355 7.584a13.731 13.731 0 003.03 2.198l.018.009.006.003zM10 11.25a2.25 2.25 0 100-4.5 2.25 2.25 0 000 4.5z" clip-rule="evenodd" />
+      </svg>
+      <address class="info-text">{event.city}, <span class="place">{event.place}</span></address>
+    </div>
 
-      <div class="price">
-        {#if !event.hasInventoryItems}
-          <span class="badge free">Vapaa pääsy</span>
-        {:else if event.hasFreeInventoryItems}
-          <span class="badge free">Ilmaislippuja</span>
-        {:else if event.availability <= 0 && event.salesOngoing && !event.salesEnded && !event.salesPaused}
-          <span class="badge sold-out">Loppuunmyyty</span>
-        {:else if !event.salesStarted && event.dateSalesFrom}
-          <span class="badge">Myynti alkaa {formatDateRange(event.dateSalesFrom, event.dateSalesFrom)} klo {formatSingleTime(event.dateSalesFrom)}</span>
-        {:else if event.salesPaused}
-          <span class="badge muted">Myynti keskeytetty</span>
-        {:else if event.salesEnded}
-          <span class="badge muted">Myynti päättynyt</span>
-        {:else if event.minPrice === event.maxPrice}
-          <span class="badge"> {formatPrice(event.minPrice)} €</span>
-        {:else}
-          <span class="badge"> {formatPrice(event.minPrice)} € – {formatPrice(event.maxPrice)} €</span>
-        {/if}
-      </div>
+    <div class="price">
+      {#if !event.hasInventoryItems}
+        <span class="badge free">Vapaa pääsy</span>
+      {:else if event.hasFreeInventoryItems}
+        <span class="badge free">Ilmaislippuja</span>
+      {:else if event.availability <= 0 && event.salesOngoing && !event.salesEnded && !event.salesPaused}
+        <span class="badge sold-out">Loppuunmyyty</span>
+      {:else if !event.salesStarted && event.dateSalesFrom}
+        <span class="badge">Myynti alkaa {formatDateRange(event.dateSalesFrom, event.dateSalesFrom)} klo {formatSingleTime(event.dateSalesFrom)}</span>
+      {:else if event.salesPaused}
+        <span class="badge muted">Myynti keskeytetty</span>
+      {:else if event.salesEnded}
+        <span class="badge muted">Myynti päättynyt</span>
+      {:else if event.minPrice === event.maxPrice}
+        <span class="badge"> {formatPrice(event.minPrice)} €</span>
+      {:else}
+        <span class="badge"> {formatPrice(event.minPrice)} € – {formatPrice(event.maxPrice)} €</span>
+      {/if}
     </div>
   </div>
-  </div>
-  {#if expanded}
-  <div
-    class="card-details"
-    bind:this={detailsEl}
-    transition:slide={{ duration: mapState.selectionSource === 'map' ? 0 : 200 }}
-    onintroend={() => {
-      if (mapState.selectionSource === 'sidebar') reveal(false);
-    }}
-  >
+</div>
+{/snippet}
+
+<article class="event-card" class:detail id={detail ? undefined : `event-${event.id}`}>
+  {#if detail}
+    {@render body()}
+  {:else}
+    <div class="card-toggle" role="button" tabindex="0" onclick={open} onkeydown={onKey}>
+      {@render body()}
+    </div>
+  {/if}
+  {#if detail}
+  <div class="card-details">
     {#if event.descriptionFi}
       <p class="description">{event.descriptionFi}</p>
     {/if}
@@ -219,12 +173,13 @@
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
   }
 
-  .event-card {
-    scroll-margin-top: 0.5rem;
+  .event-card.detail {
+    border-color: var(--red);
   }
 
-  .event-card.expanded {
-    border-color: var(--red);
+  .event-card.detail:hover {
+    transform: none;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   }
 
   .card-toggle {
@@ -254,6 +209,10 @@
     text-decoration: none;
     font-weight: 600;
     font-size: 0.9rem;
+  }
+
+  .kide-link:hover {
+    background: var(--dark-red);
   }
 
   .card-header {
